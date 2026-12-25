@@ -223,8 +223,10 @@
     function toggleLang() { lang = lang === 'es' ? 'en' : 'es'; applyLang(); fetchStatus(); }
 
     function render(data) {
+      const ipMatch = (data.qr_uri || '').match(/host=([^&]+)/);
+      const lanIp = ipMatch ? ipMatch[1] : '127.0.0.1';
       document.getElementById('hostMeta').textContent = `${data.os.toUpperCase()} · v${data.version}`;
-      document.getElementById('hostInfo').textContent = `${data.host_name} · TCP :${data.control_port} · Media :${data.media_port}`;
+      document.getElementById('hostInfo').textContent = `IP: ${lanIp} · Puerto: ${data.control_port} · ${data.host_name}`;
       document.getElementById('pinVal').textContent = data.pin;
       document.getElementById('qrWrap').innerHTML = data.qr_svg;
       document.getElementById('adbBadge').textContent = `USB ADB: ${data.adb_status.state}`;

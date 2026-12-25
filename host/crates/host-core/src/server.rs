@@ -168,6 +168,22 @@ pub async fn run_host(
         }
     });
 
+    // Native Bonjour (`dns-sd`) / Avahi mDNS LAN advertisement so Android tablets auto-discover this host.
+    let _mdns_child = {
+        let g = state.read().await;
+        if !g.config.usb_only && !g.config.disable_mdns {
+            spawn_mdns_advertiser(
+                &g.config.host_name,
+                &g.host_id,
+                crate::state::os_type_slug(g.config.os_type),
+                actual_ctrl_port,
+                actual_media_port,
+            )
+        } else {
+            None
+        }
+    };
+
     // Main TCP control accept loop.
     loop {
         let (stream, peer_addr) = ctrl_listener.accept().await?;
@@ -1441,6 +1457,74 @@ fn probe_adb(control_port: u16, media_port: u16) -> AdbStatusView {
         device_serial: None,
         reverse_active: false,
         detail: "No Android tablet detected over USB".to_string(),
+    }
+}
+
+struct MdnsGuard(std::process::Child);
+
+impl Drop for MdnsGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn spawn_mdns_advertiser(
+    host_name: &str,
+    host_id: &str,
+    os_slug: &str,
+    control_port: u16,
+    media_port: u16,
+) -> Option<MdnsGuard> {
+    use std::process::Stdio;
+    let t_host = format!("host={host_name}");
+    let t_os = format!("os={os_slug}");
+    let t_id = format!("id={host_id}");
+    let t_port = format!("port={control_port}");
+    let t_udp = format!("udp={media_port}");
+
+    if cfg!(target_os = "macos") {
+        Command::new("dns-sd")
+            .args([
+                "-R",
+                host_name,
+                "_screenlink._tcp",
+                "local",
+                &control_port.to_string(),
+                "v=1",
+                &t_host,
+                &t_os,
+                &t_id,
+                &t_port,
+                &t_udp,
+                "codecs=h264",
+                "pin=1",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()
+            .map(MdnsGuard)
+    } else if cfg!(target_os = "linux") {
+        Command::new("avahi-publish-service")
+            .args([
+                host_name,
+                "_screenlink._tcp",
+                &control_port.to_string(),
+                "v=1",
+                &t_host,
+                &t_os,
+                &t_id,
+                &t_port,
+                &t_udp,
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()
+            .map(MdnsGuard)
+    } else {
+        None
     }
 }
 

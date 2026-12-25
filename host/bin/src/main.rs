@@ -203,6 +203,17 @@ async fn main() -> Result<()> {
         )
         .init();
 
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(helper) = backend_macos::find_vd_helper() {
+            let _ = std::process::Command::new(helper)
+                .arg("request-permissions")
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+        }
+    }
+
     let preflight = run_preflight();
     let cfg = HostRuntimeConfig {
         control_port: cli.control_port,

@@ -15,6 +15,8 @@ pub enum PixelFormat {
     Bgra8,
     Rgba8,
     Yuv420p,
+    /// Pre-encoded ITU-T Annex-B H.264 bitstream produced by an OS hardware helper (e.g. VideoToolbox).
+    AnnexBH264,
 }
 
 /// Rectangular bounds of a display in virtual desktop pixel space.
