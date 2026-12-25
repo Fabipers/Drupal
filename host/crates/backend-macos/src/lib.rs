@@ -320,7 +320,7 @@ impl MacOsCaptureBackend {
         }
 
         if let Some(mut stdout) = child.stdout.take() {
-            let (tx, rx) = sync_channel::<SlvfFrame>(2);
+            let (tx, rx) = sync_channel::<SlvfFrame>(1);
             std::thread::spawn(move || {
                 let mut hdr = [0u8; 17];
                 while stdout.read_exact(&mut hdr).is_ok() {

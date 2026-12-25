@@ -1046,7 +1046,7 @@ async fn video_stream_loop(
         return;
     }
 
-    let (tx, mut rx) = tokio::sync::mpsc::channel::<host_platform::EncodedPacket>(2);
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<host_platform::EncodedPacket>(1);
     let stop_enc = stop.clone();
     let enc_idr_rx = force_idr_rx;
     let enc_br_rx = bitrate_rx;

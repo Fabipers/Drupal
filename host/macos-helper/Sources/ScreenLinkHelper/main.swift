@@ -69,10 +69,6 @@ final class VideoToolboxH264Encoder {
         self.height = Int32(height)
         self.fps = fps
 
-        let spec: [CFString: Any] = [
-            kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: kCFBooleanTrue as Any
-        ]
-
         let callback: VTCompressionOutputCallback = { refcon, sourceFrameRefCon, status, _, sampleBuffer in
             guard status == noErr,
                   let refcon = refcon,
@@ -91,29 +87,62 @@ final class VideoToolboxH264Encoder {
             encoder.handleEncodedSample(sampleBuffer: sampleBuffer, startNs: encStartNs)
         }
 
+        // Prefer Apple Silicon / Intel ultra-low-latency hardware rate controller (1-in 1-out, ~1ms encode).
+        // Guarded fallback if resolution > 2560x1600 where some macOS builds reject LowLatencyRateControl.
         var created: VTCompressionSession?
-        let status = VTCompressionSessionCreate(
-            allocator: kCFAllocatorDefault,
-            width: self.width,
-            height: self.height,
-            codecType: kCMVideoCodecType_H264,
-            encoderSpecification: spec as CFDictionary,
-            imageBufferAttributes: nil,
-            compressedDataAllocator: nil,
-            outputCallback: callback,
-            refcon: Unmanaged.passUnretained(self).toOpaque(),
-            compressionSessionOut: &created
-        )
+        var status: OSStatus = -1
+        if width * height <= 2560 * 1600 {
+            let lowLatSpec: [CFString: Any] = [
+                kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: kCFBooleanTrue as Any,
+                kVTVideoEncoderSpecification_EnableLowLatencyRateControl: kCFBooleanTrue as Any
+            ]
+            status = VTCompressionSessionCreate(
+                allocator: kCFAllocatorDefault,
+                width: self.width,
+                height: self.height,
+                codecType: kCMVideoCodecType_H264,
+                encoderSpecification: lowLatSpec as CFDictionary,
+                imageBufferAttributes: nil,
+                compressedDataAllocator: nil,
+                outputCallback: callback,
+                refcon: Unmanaged.passUnretained(self).toOpaque(),
+                compressionSessionOut: &created
+            )
+        }
+        if status != noErr || created == nil {
+            let hwSpec: [CFString: Any] = [
+                kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: kCFBooleanTrue as Any
+            ]
+            status = VTCompressionSessionCreate(
+                allocator: kCFAllocatorDefault,
+                width: self.width,
+                height: self.height,
+                codecType: kCMVideoCodecType_H264,
+                encoderSpecification: hwSpec as CFDictionary,
+                imageBufferAttributes: nil,
+                compressedDataAllocator: nil,
+                outputCallback: callback,
+                refcon: Unmanaged.passUnretained(self).toOpaque(),
+                compressionSessionOut: &created
+            )
+        }
         guard status == noErr, let s = created else {
             fputs("screenlink-vd-helper: VTCompressionSessionCreate failed (\(status))\n", stderr)
             return nil
         }
 
+        // Baseline profile (profile_idc = 66) mandates zero frame reordering in ITU-T H.264,
+        // preventing Android hardware MediaCodec decoders from allocating a 4-16 frame DPB reorder buffer!
         VTSessionSetProperty(s, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
         VTSessionSetProperty(s, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
-        VTSessionSetProperty(s, key: kVTCompressionPropertyKey_ProfileLevel, value: kVTProfileLevel_H264_Main_AutoLevel)
+        VTSessionSetProperty(s, key: kVTCompressionPropertyKey_ProfileLevel, value: kVTProfileLevel_H264_Baseline_AutoLevel)
+        VTSessionSetProperty(s, key: kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, value: kCFBooleanTrue)
 
-        var maxInterval = Int32(max(15, fps * 2))
+        var zeroDelay: Int32 = 0
+        if let num = CFNumberCreate(kCFAllocatorDefault, .sInt32Type, &zeroDelay) {
+            VTSessionSetProperty(s, key: kVTCompressionPropertyKey_MaxFrameDelayCount, value: num)
+        }
+        var maxInterval = Int32(max(30, fps * 2))
         if let num = CFNumberCreate(kCFAllocatorDefault, .sInt32Type, &maxInterval) {
             VTSessionSetProperty(s, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: num)
         }

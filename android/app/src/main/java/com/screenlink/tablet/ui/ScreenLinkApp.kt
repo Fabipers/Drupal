@@ -5,12 +5,16 @@ import android.view.SurfaceView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -117,11 +122,18 @@ private fun HomeDashboardScreen(
     onConnect: (ConnectionRequest) -> Unit,
     onDeleteSavedHost: (String) -> Unit,
 ) {
-    var manualHost by remember { mutableStateOf("192.168.1.100") }
+    val ctx = LocalContext.current
+    val nativeRes = remember {
+        val dm = ctx.resources.displayMetrics
+        val w = (maxOf(dm.widthPixels, dm.heightPixels).coerceIn(1280, 3840)) and 1.inv()
+        val h = (minOf(dm.widthPixels, dm.heightPixels).coerceIn(720, 2400)) and 1.inv()
+        "${w}x${h}"
+    }
+    var manualHost by remember { mutableStateOf("192.168.0.165") }
     var manualPort by remember { mutableStateOf(ProtocolConstants.DEFAULT_CONTROL_PORT.toString()) }
     var pinInput by remember { mutableStateOf("") }
     var qrUriInput by remember { mutableStateOf(initialPairUri ?: "") }
-    var selectedRes by remember { mutableStateOf("1920x1080") }
+    var selectedRes by remember { mutableStateOf(nativeRes) }
     var selectedFps by remember { mutableStateOf(60) }
     var displayMode by remember { mutableStateOf(0) } // 0=Extend, 1=Mirror
     var useUdpWifi by remember { mutableStateOf(true) }
@@ -450,12 +462,28 @@ private fun HomeDashboardScreen(
                             }
                         }
                         item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("1280x720", "1920x1080", "2560x1600").forEach { res ->
+                            val resOptions = remember(nativeRes) {
+                                (listOf(nativeRes) + listOf(
+                                    "1920x1080",
+                                    "1920x1200",
+                                    "2240x1400",
+                                    "2560x1440",
+                                    "2560x1600",
+                                    "1280x720",
+                                )).distinct()
+                            }
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                resOptions.forEach { res ->
+                                    val label = if (res == nativeRes) {
+                                        if (isSpanish) "Nativa ($res)" else "Native ($res)"
+                                    } else res
                                     FilterChip(
                                         selected = selectedRes == res,
                                         onClick = { selectedRes = res },
-                                        label = { Text(res) },
+                                        label = { Text(label) },
                                     )
                                 }
                             }
@@ -727,13 +755,49 @@ private fun StreamingSessionScreen(
                             }
                         }
 
+                        // Live Resolution Switcher (no disconnect required!)
+                        val ctx = LocalContext.current
+                        val liveResOptions = remember {
+                            val dm = ctx.resources.displayMetrics
+                            val nw = (maxOf(dm.widthPixels, dm.heightPixels).coerceIn(1280, 3840)) and 1.inv()
+                            val nh = (minOf(dm.widthPixels, dm.heightPixels).coerceIn(720, 2400)) and 1.inv()
+                            listOf(
+                                (nw to nh) to (if (isSpanish) "Nativa ${nw}×${nh}" else "Native ${nw}×${nh}"),
+                                (1920 to 1080) to "1920×1080",
+                                (1920 to 1200) to "1920×1200",
+                                (2240 to 1400) to "2240×1400",
+                                (2560 to 1440) to "2560×1440",
+                                (2560 to 1600) to "2560×1600",
+                            ).distinctBy { it.first }
+                        }
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            liveResOptions.forEach { (wh, label) ->
+                                val (w, h) = wh
+                                val isCur = telemetry.actualWidth == w && telemetry.actualHeight == h
+                                FilterChip(
+                                    selected = isCur,
+                                    onClick = {
+                                        onReconfigure(w, h, 60, telemetry.actualMode, 0, 22_000, !muted)
+                                    },
+                                    label = { Text(label, fontSize = 11.sp) },
+                                )
+                            }
+                        }
+
                         // Quick actions
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(onClick = {
                                 muted = !muted
                                 onToggleMute(muted)
                             }) {
-                                Icon(if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, null)
+                                Icon(
+                                    if (muted) Icons.AutoMirrored.Filled.VolumeOff
+                                    else Icons.AutoMirrored.Filled.VolumeUp,
+                                    null,
+                                )
                             }
                             OutlinedButton(onClick = { showKeyboardBar = !showKeyboardBar }) {
                                 Icon(Icons.Default.Keyboard, null)

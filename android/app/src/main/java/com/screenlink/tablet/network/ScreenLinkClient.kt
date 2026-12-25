@@ -332,37 +332,39 @@ class ScreenLinkClient(
             }
         } else null
 
-        // Main TCP read loop
+        // Main TCP read loop + periodic telemetry refresh (works identically for UDP & TCP media)
         sock.soTimeout = 5_000
-        var fpsWindowStart = System.nanoTime()
-        var fpsWindowFrames = 0L
+        val telemetryJob = scope.launch {
+            var prevRendered = videoDecoder.framesRendered.get()
+            var prevNs = System.nanoTime()
+            while (isActive && running.get()) {
+                delay(500)
+                val nowRendered = videoDecoder.framesRendered.get()
+                val nowNs = System.nanoTime()
+                val dt = (nowNs - prevNs) / 1_000_000_000f
+                val fps = if (dt > 0f) (nowRendered - prevRendered) / dt else 0f
+                prevRendered = nowRendered
+                prevNs = nowNs
+                _telemetry.value = _telemetry.value.copy(
+                    fps = fps,
+                    decodeMs = videoDecoder.lastDecodeUs.get() / 1000f,
+                    framesRendered = nowRendered,
+                    framesDropped = videoDecoder.framesDropped.get(),
+                    isHardwareDecoder = videoDecoder.isHardwareDecoder.get(),
+                    decoderName = videoDecoder.decoderName,
+                )
+            }
+        }
 
         try {
             while (running.get()) {
                 val pkt = readPacket(input)
                 handleIncomingPacket(pkt)
-                if (pkt.header.msgType == ProtocolConstants.MSG_VIDEO_FRAME) {
-                    fpsWindowFrames += 1
-                    val nowNs = System.nanoTime()
-                    val elapsedSec = (nowNs - fpsWindowStart) / 1_000_000_000f
-                    if (elapsedSec >= 0.5f) {
-                        val fps = fpsWindowFrames / elapsedSec
-                        _telemetry.value = _telemetry.value.copy(
-                            fps = fps,
-                            decodeMs = videoDecoder.lastDecodeUs.get() / 1000f,
-                            framesRendered = videoDecoder.framesRendered.get(),
-                            framesDropped = videoDecoder.framesDropped.get(),
-                            isHardwareDecoder = videoDecoder.isHardwareDecoder.get(),
-                            decoderName = videoDecoder.decoderName,
-                        )
-                        fpsWindowStart = nowNs
-                        fpsWindowFrames = 0
-                    }
-                }
             }
         } finally {
             hbJob.cancel()
             udpJob?.cancel()
+            telemetryJob.cancel()
         }
 
         return authRes.sessionToken
@@ -370,6 +372,19 @@ class ScreenLinkClient(
 
     private fun handleIncomingPacket(pkt: WirePacket) {
         when (pkt.header.msgType) {
+            ProtocolConstants.MSG_DISPLAY_CONFIG_ACK -> {
+                val ack = DisplayConfigAckPayload.decode(pkt.payload)
+                reassembler.reset()
+                onDisplayAck(ack)
+                _telemetry.value = _telemetry.value.copy(
+                    encoderName = ack.encoderName,
+                    bitrateMbps = ack.actualBitrateKbps / 1000f,
+                    actualWidth = ack.actualW,
+                    actualHeight = ack.actualH,
+                    actualMode = ack.actualDisplayMode,
+                )
+                sendIdrRequest(3)
+            }
             ProtocolConstants.MSG_VIDEO_CONFIG -> {
                 videoDecoder.submitCodecConfig(pkt.payload)
             }

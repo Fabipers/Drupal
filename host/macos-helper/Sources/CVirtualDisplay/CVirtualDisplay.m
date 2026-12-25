@@ -29,7 +29,7 @@
 @property (readonly, nonatomic) unsigned int displayID;
 @end
 
-static CGDisplayModeRef sl_find_matching_mode(CGDirectDisplayID display, size_t logicalW, size_t logicalH, bool wantHiDPI) {
+static CGDisplayModeRef sl_find_matching_mode(CGDirectDisplayID display, size_t targetW, size_t targetH, bool preferHiDPI) {
     NSDictionary *opts = @{ (__bridge NSString *)kCGDisplayShowDuplicateLowResolutionModes: @YES };
     NSArray *modes = CFBridgingRelease(CGDisplayCopyAllDisplayModes(display, (__bridge CFDictionaryRef)opts));
     CGDisplayModeRef fallback = NULL;
@@ -38,8 +38,8 @@ static CGDisplayModeRef sl_find_matching_mode(CGDirectDisplayID display, size_t 
         size_t w = CGDisplayModeGetWidth(m);
         size_t h = CGDisplayModeGetHeight(m);
         size_t pw = CGDisplayModeGetPixelWidth(m);
-        if (w == logicalW && h == logicalH) {
-            if (wantHiDPI && pw == 2 * logicalW) {
+        if (w == targetW && h == targetH) {
+            if (preferHiDPI && pw == 2 * targetW) {
                 return m;
             }
             if (!fallback) {
@@ -55,6 +55,17 @@ bool sl_is_virtual_display_supported(void) {
            NSClassFromString(@"CGVirtualDisplayDescriptor") != nil &&
            NSClassFromString(@"CGVirtualDisplayMode") != nil &&
            NSClassFromString(@"CGVirtualDisplaySettings") != nil;
+}
+
+static void sl_add_mode_pair(NSMutableArray *list, Class modeClass, unsigned int w, unsigned int h, double rate, unsigned int maxW, unsigned int maxH) {
+    if (w <= maxW && h <= maxH) {
+        id m1 = [[modeClass alloc] initWithWidth:w height:h refreshRate:rate];
+        if (m1) [list addObject:m1];
+    }
+    if (w * 2 <= maxW && h * 2 <= maxH) {
+        id m2 = [[modeClass alloc] initWithWidth:(w * 2) height:(h * 2) refreshRate:rate];
+        if (m2) [list addObject:m2];
+    }
 }
 
 void *sl_create_virtual_display(
@@ -73,28 +84,25 @@ void *sl_create_virtual_display(
         Class settingsClass = NSClassFromString(@"CGVirtualDisplaySettings");
         Class displayClass = NSClassFromString(@"CGVirtualDisplay");
 
-        unsigned int reqW = (width < 640 ? 640 : width) & ~1u;
-        unsigned int reqH = (height < 480 ? 480 : height) & ~1u;
+        // Honor the exact requested workspace resolution (up to 3840x2400) without shrinking to 720p,
+        // while advertising 2x HiDPI backing up to 5120x3200 so macOS Displays settings also offers Retina scaling.
+        unsigned int reqW = (width < 640 ? 640 : (width > 3840 ? 3840 : width)) & ~1u;
+        unsigned int reqH = (height < 480 ? 480 : (height > 2400 ? 2400 : height)) & ~1u;
         double rate = (fps < 15.0 || fps > 120.0) ? 60.0 : fps;
 
-        // Compute comfortable tablet logical UI resolution when HiDPI Retina is enabled.
-        unsigned int logicalW = reqW;
-        unsigned int logicalH = reqH;
-        if (hidpi && reqW >= 1600) {
-            logicalW = ((reqW * 2) / 3) & ~1u;
-            logicalH = ((reqH * 2) / 3) & ~1u;
-        }
-        unsigned int maxW = hidpi ? (logicalW * 2) : reqW;
-        unsigned int maxH = hidpi ? (logicalH * 2) : reqH;
+        unsigned int maxW = hidpi ? ((reqW * 2 > 5120) ? 5120 : reqW * 2) : (reqW > 3840 ? reqW : 3840);
+        unsigned int maxH = hidpi ? ((reqH * 2 > 3200) ? 3200 : reqH * 2) : (reqH > 2400 ? reqH : 2400);
+        if (maxW < 3840) maxW = 3840;
+        if (maxH < 2400) maxH = 2400;
 
         SLVirtualDisplayDescriptor *desc = [[descClass alloc] init];
         desc.queue = dispatch_get_main_queue();
         desc.name = @"ScreenLink Tablet";
         desc.maxPixelsWide = maxW;
         desc.maxPixelsHigh = maxH;
-        desc.sizeInMillimeters = CGSizeMake(254.0, 159.0); // ~11.8" tablet physical geometry
+        desc.sizeInMillimeters = CGSizeMake(280.0, 175.0);
         desc.vendorID = 0x534C;
-        desc.productID = 0x0002;
+        desc.productID = 0x0003;
         desc.serialNum = 0x0001;
 
         SLVirtualDisplay *display = [[displayClass alloc] initWithDescriptor:desc];
@@ -106,14 +114,25 @@ void *sl_create_virtual_display(
         settings.hiDPI = hidpi ? 1 : 0;
 
         NSMutableArray *modeList = [NSMutableArray array];
-        if (hidpi) {
-            id m2x = [[modeClass alloc] initWithWidth:maxW height:maxH refreshRate:rate];
-            id m1x = [[modeClass alloc] initWithWidth:logicalW height:logicalH refreshRate:rate];
-            if (m2x) [modeList addObject:m2x];
-            if (m1x) [modeList addObject:m1x];
+        // Requested exact resolution (both 1x and 2x HiDPI when within maxW/maxH)
+        sl_add_mode_pair(modeList, modeClass, reqW, reqH, rate, maxW, maxH);
+
+        // Additional popular 16:10 & 16:9 tablet workspace presets selectable in macOS System Settings -> Displays
+        const unsigned int presets[][2] = {
+            {1440, 900},
+            {1680, 1050},
+            {1920, 1080},
+            {1920, 1200},
+            {2000, 1200},
+            {2240, 1400},
+            {2560, 1440},
+            {2560, 1600},
+        };
+        for (size_t i = 0; i < sizeof(presets) / sizeof(presets[0]); i++) {
+            if (presets[i][0] != reqW || presets[i][1] != reqH) {
+                sl_add_mode_pair(modeList, modeClass, presets[i][0], presets[i][1], rate, maxW, maxH);
+            }
         }
-        id mNative = [[modeClass alloc] initWithWidth:reqW height:reqH refreshRate:rate];
-        if (mNative) [modeList addObject:mNative];
         settings.modes = modeList;
 
         if (![display applySettings:settings]) {
@@ -125,14 +144,13 @@ void *sl_create_virtual_display(
             return NULL;
         }
 
-        // Wait briefly for WindowServer to register the display modes.
+        // Wait for WindowServer to register the requested full workspace resolution mode.
         CGDisplayModeRef targetMode = NULL;
-        for (int tries = 0; !targetMode && tries < 20; tries++) {
-            [NSThread sleepForTimeInterval:0.05];
-            targetMode = sl_find_matching_mode(vid, logicalW, logicalH, hidpi);
+        for (int tries = 0; !targetMode && tries < 25; tries++) {
+            [NSThread sleepForTimeInterval:0.04];
+            targetMode = sl_find_matching_mode(vid, reqW, reqH, hidpi);
         }
 
-        // Ensure Extended (non-mirrored) topology placed immediately to the right of main display.
         CGDirectDisplayID mainID = CGMainDisplayID();
         CGRect mainBounds = CGDisplayBounds(mainID);
         int32_t rightX = (int32_t)(mainBounds.origin.x + mainBounds.size.width);
