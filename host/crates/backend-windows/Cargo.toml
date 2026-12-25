@@ -1,0 +1,12 @@
+[package]
+name = "backend-windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+host-platform.workspace = true
+openh264.workspace = true
+screenlink-protocol.workspace = true
+tracing.workspace = true

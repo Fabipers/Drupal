@@ -1,0 +1,101 @@
+name: ScreenLink Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: android
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
+      - run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/screenlink-tablet-${GITHUB_REF_NAME}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-android
+          path: dist/*
+
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - working-directory: host/macos-helper
+        run: swift build -c release
+      - working-directory: host
+        run: cargo build --release --bin screenlink-host
+      - run: |
+          mkdir -p dist/macos
+          cp host/target/release/screenlink-host dist/macos/
+          cp host/macos-helper/.build/release/screenlink-vd-helper dist/macos/
+          cp scripts/install-macos.sh dist/macos/
+          tar -czf dist/screenlink-host-macos-${GITHUB_REF_NAME}.tar.gz -C dist/macos .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: dist/*.tar.gz
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - working-directory: host
+        run: cargo build --release --bin screenlink-host
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/windows | Out-Null
+          Copy-Item host/target/release/screenlink-host.exe dist/windows/
+          Copy-Item scripts/install-windows-vdd.ps1 dist/windows/
+          Copy-Item scripts/setup-windows-firewall.ps1 dist/windows/
+          Compress-Archive -Path dist/windows/* -DestinationPath "dist/screenlink-host-windows-x64-$env:GITHUB_REF_NAME.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: dist/*.zip
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - working-directory: host
+        run: cargo build --release --bin screenlink-host
+      - run: |
+          mkdir -p dist/linux
+          cp host/target/release/screenlink-host dist/linux/
+          cp scripts/install-linux.sh dist/linux/
+          tar -czf dist/screenlink-host-linux-x64-${GITHUB_REF_NAME}.tar.gz -C dist/linux .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: dist/*.tar.gz
+
+  publish:
+    needs: [ build-android, build-macos, build-windows, build-linux ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+      - run: |
+          cd release-files
+          sha256sum * > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-files/*
+          generate_release_notes: true

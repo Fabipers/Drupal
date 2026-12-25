@@ -1,0 +1,79 @@
+name: ScreenLink CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  protocol-and-host-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Test protocol crate
+        working-directory: protocol/rust
+        run: cargo test --all-targets
+      - name: Test host workspace
+        working-directory: host
+        run: cargo test --workspace
+      - name: Build screenlink-host release (Linux)
+        working-directory: host
+        run: cargo build --release --bin screenlink-host
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenlink-host-linux-x64
+          path: host/target/release/screenlink-host
+
+  host-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build macOS CGVirtualDisplay Swift helper
+        working-directory: host/macos-helper
+        run: swift build -c release
+      - name: Build screenlink-host release (macOS)
+        working-directory: host
+        run: cargo build --release --bin screenlink-host
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenlink-host-macos-arm64
+          path: |
+            host/target/release/screenlink-host
+            host/macos-helper/.build/release/screenlink-vd-helper
+
+  host-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build screenlink-host release (Windows x64)
+        working-directory: host
+        run: cargo build --release --bin screenlink-host
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenlink-host-windows-x64
+          path: |
+            host/target/release/screenlink-host.exe
+            scripts/install-windows-vdd.ps1
+            scripts/setup-windows-firewall.ps1
+
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run Kotlin unit tests (golden vectors) and assemble APK
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenlink-tablet-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ScreenLink</string>
+    <string name="subtitle">Pantalla Extendida de Ultra Baja Latencia</string>
+    <string name="usb_connect">USB por Cable (1 Toque)</string>
+    <string name="usb_subtitle">Sin delay vía cable USB (adb reverse 127.0.0.1)</string>
+    <string name="wifi_hosts">Equipos en Wi-Fi Local</string>
+    <string name="saved_hosts">Equipos Guardados (MacBook / PC)</string>
+    <string name="manual_connect">IP Manual / Enlace QR</string>
+    <string name="connect">Conectar</string>
+    <string name="disconnect">Desconectar</string>
+    <string name="pin_label">PIN de 6 dígitos</string>
+    <string name="host_ip_label">Dirección IP del Equipo</string>
+    <string name="display_extend">Extender</string>
+    <string name="display_mirror">Espejo</string>
+</resources>

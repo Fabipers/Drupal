@@ -1,0 +1,738 @@
+{
+  "schema_version": 1,
+  "protocol_version": 1,
+  "magic_hex": "534c",
+  "header_size": 24,
+  "wire_messages": [
+    {
+      "id": "01_hello",
+      "file": "01_hello.bin",
+      "sha256": "c4da68ee7ee978e7812504be4c7e07396c93d614500f511559a13e813b632570",
+      "byte_len": 59,
+      "msg_type": 1,
+      "msg_name": "HELLO",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 1,
+      "timestamp_us": 1000000,
+      "payload_len": 35,
+      "notes": "Client capabilities HELLO"
+    },
+    {
+      "id": "02_hello_ack",
+      "file": "02_hello_ack.bin",
+      "sha256": "164b0e54d78b82125685b6cc503ec546019ecc1003a98201eb130b61c89b75f1",
+      "byte_len": 82,
+      "msg_type": 2,
+      "msg_name": "HELLO_ACK",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 1,
+      "timestamp_us": 1000500,
+      "payload_len": 58,
+      "notes": "Host HELLO_ACK with 32-byte session_nonce"
+    },
+    {
+      "id": "03_auth_request_pin",
+      "file": "03_auth_request_pin.bin",
+      "sha256": "6d9ce84bfd28d8c11c466933878dfcdddc43ced77189ccb7bcffd4bb2e25879c",
+      "byte_len": 89,
+      "msg_type": 3,
+      "msg_name": "AUTH_REQUEST",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 2,
+      "timestamp_us": 1001000,
+      "payload_len": 65,
+      "notes": "PIN HMAC-SHA256 challenge-response (PIN 482913)"
+    },
+    {
+      "id": "03_auth_request_token",
+      "file": "03_auth_request_token.bin",
+      "sha256": "398a4a86da501006aeea4a9f1db6ad75b58bc4df74de4161fc4a30e5f10b116a",
+      "byte_len": 89,
+      "msg_type": 3,
+      "msg_name": "AUTH_REQUEST",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 3,
+      "timestamp_us": 1001200,
+      "payload_len": 65,
+      "notes": "Session-token HMAC-SHA256 reconnect proof-of-possession"
+    },
+    {
+      "id": "04_auth_result",
+      "file": "04_auth_result.bin",
+      "sha256": "6ce8af119652561ea9d8228970cba94b2ba1560bb244c5971e4cb30291e5e0b0",
+      "byte_len": 57,
+      "msg_type": 4,
+      "msg_name": "AUTH_RESULT",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 2,
+      "timestamp_us": 1001500,
+      "payload_len": 33,
+      "notes": "AUTH_RESULT OK issuing 32-byte reconnect session_token"
+    },
+    {
+      "id": "05_display_config_req",
+      "file": "05_display_config_req.bin",
+      "sha256": "61fb08cf14459e33146f5f234af4028d2db33cfa77e12a8696f0f626ab3cfbcc",
+      "byte_len": 43,
+      "msg_type": 5,
+      "msg_name": "DISPLAY_CONFIG_REQ",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 4,
+      "timestamp_us": 1002000,
+      "payload_len": 19,
+      "notes": "Extended 2560x1600@60Hz H.264 + Opus + UDP media request"
+    },
+    {
+      "id": "06_display_config_ack",
+      "file": "06_display_config_ack.bin",
+      "sha256": "b8a7493302df380dc011d02ebff57e6b251d959697ae980f70802e0fbe3757bb",
+      "byte_len": 56,
+      "msg_type": 6,
+      "msg_name": "DISPLAY_CONFIG_ACK",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 3,
+      "timestamp_us": 1003000,
+      "payload_len": 32,
+      "notes": "DISPLAY_CONFIG_ACK confirming VideoToolbox-H264"
+    },
+    {
+      "id": "07_ping",
+      "file": "07_ping.bin",
+      "sha256": "a9606b6a4f6f93a38d59f1abfdda40e14e71a63caa0232e95b48348b1b7563f7",
+      "byte_len": 36,
+      "msg_type": 7,
+      "msg_name": "PING",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 5,
+      "timestamp_us": 1700000000000,
+      "payload_len": 12,
+      "notes": "NTP-style RTT probe PING"
+    },
+    {
+      "id": "08_pong",
+      "file": "08_pong.bin",
+      "sha256": "dc82b3b70f1b60dda0b52caf7a9f5993b6c07ad9df30c91137445f240626c12a",
+      "byte_len": 52,
+      "msg_type": 8,
+      "msg_name": "PONG",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 4,
+      "timestamp_us": 1700000055500,
+      "payload_len": 28,
+      "notes": "NTP-style RTT response PONG"
+    },
+    {
+      "id": "09_heartbeat",
+      "file": "09_heartbeat.bin",
+      "sha256": "8a735480a32c5a8f1746c2bdf1454761b99895b7a0572465216fc43949f95449",
+      "byte_len": 32,
+      "msg_type": 9,
+      "msg_name": "HEARTBEAT",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 9,
+      "timestamp_us": 2000000,
+      "payload_len": 8,
+      "notes": "Keepalive HEARTBEAT"
+    },
+    {
+      "id": "0a_disconnect",
+      "file": "0a_disconnect.bin",
+      "sha256": "03096c4bc600638dc16fdd217392176f42299d9bf28af9f5171edacf48f8a7e6",
+      "byte_len": 25,
+      "msg_type": 10,
+      "msg_name": "DISCONNECT",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 10,
+      "timestamp_us": 9000000,
+      "payload_len": 1,
+      "notes": "Clean user-initiated DISCONNECT"
+    },
+    {
+      "id": "0f_error",
+      "file": "0f_error.bin",
+      "sha256": "2ca75f5783a01c4b0ae4c49ec786f7474e8f40d6b2f1b6c31377f07fc5a1e2ea",
+      "byte_len": 62,
+      "msg_type": 15,
+      "msg_name": "ERROR",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 5,
+      "timestamp_us": 1001600,
+      "payload_len": 38,
+      "notes": "Canonical ERROR (ErrorCode::AuthFailed = 0x0004)"
+    },
+    {
+      "id": "10_video_config",
+      "file": "10_video_config.bin",
+      "sha256": "dde0819f8626cc6efcd40e21410667e8ba30a50c414969c845de8f92bfe053ef",
+      "byte_len": 65,
+      "msg_type": 16,
+      "msg_name": "VIDEO_CONFIG",
+      "channel": 1,
+      "flags": 2,
+      "reserved": 0,
+      "seq": 1,
+      "timestamp_us": 1010000,
+      "payload_len": 41,
+      "notes": "Annex-B H.264 SPS + PPS codec config"
+    },
+    {
+      "id": "11_video_frame",
+      "file": "11_video_frame.bin",
+      "sha256": "22592a09caa79f0d7707c92ca489e48375a998b43ae59be9d7ceb5b7a9cfbd89",
+      "byte_len": 64,
+      "msg_type": 17,
+      "msg_name": "VIDEO_FRAME",
+      "channel": 1,
+      "flags": 17,
+      "reserved": 0,
+      "seq": 2,
+      "timestamp_us": 1016666,
+      "payload_len": 40,
+      "notes": "Single-fragment Annex-B IDR VIDEO_FRAME"
+    },
+    {
+      "id": "20_idr_request",
+      "file": "20_idr_request.bin",
+      "sha256": "a7ecfc56495a7e93396132bac2eae1f436d73e49090cf039abed19d47dec52e8",
+      "byte_len": 29,
+      "msg_type": 32,
+      "msg_name": "IDR_REQUEST",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 6,
+      "timestamp_us": 1500000,
+      "payload_len": 5,
+      "notes": "IDR_REQUEST triggered by UDP packet loss"
+    },
+    {
+      "id": "21_bitrate_adapt",
+      "file": "21_bitrate_adapt.bin",
+      "sha256": "643f9de854f2d6f7840cb7ce05b526c7725ea5bfe5c0cdef987113e766c3ac2f",
+      "byte_len": 38,
+      "msg_type": 33,
+      "msg_name": "BITRATE_ADAPT",
+      "channel": 0,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 7,
+      "timestamp_us": 1500500,
+      "payload_len": 14,
+      "notes": "AIMD BITRATE_ADAPT feedback report"
+    },
+    {
+      "id": "30_audio_config",
+      "file": "30_audio_config.bin",
+      "sha256": "6f163616f90472384b1a28ce2f2add2bfaae7207abf81283754877de36a1e902",
+      "byte_len": 32,
+      "msg_type": 48,
+      "msg_name": "AUDIO_CONFIG",
+      "channel": 2,
+      "flags": 2,
+      "reserved": 0,
+      "seq": 1,
+      "timestamp_us": 1010100,
+      "payload_len": 8,
+      "notes": "48 kHz stereo 10 ms Opus AUDIO_CONFIG"
+    },
+    {
+      "id": "31_audio_frame",
+      "file": "31_audio_frame.bin",
+      "sha256": "193fcbe5f00293057c624feae3d2bf8ec771fc2be96d1656b846af2863400e5f",
+      "byte_len": 66,
+      "msg_type": 49,
+      "msg_name": "AUDIO_FRAME",
+      "channel": 2,
+      "flags": 16,
+      "reserved": 0,
+      "seq": 2,
+      "timestamp_us": 1020000,
+      "payload_len": 42,
+      "notes": "10 ms deterministic Opus AUDIO_FRAME"
+    },
+    {
+      "id": "40_input_mouse_move_abs",
+      "file": "40_input_mouse_move_abs.bin",
+      "sha256": "21f15cabe8fb4ec7d00dd69fd25cc64f9de1f53aa60ccd84d36f83e6385b8373",
+      "byte_len": 29,
+      "msg_type": 64,
+      "msg_name": "INPUT_MOUSE_MOVE",
+      "channel": 3,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 1,
+      "timestamp_us": 1100000,
+      "payload_len": 5,
+      "notes": "Absolute normalized mouse move"
+    },
+    {
+      "id": "40_input_mouse_move_rel",
+      "file": "40_input_mouse_move_rel.bin",
+      "sha256": "e6f57328125c575ab87cbac3b4c5ed52a34a42452bddbec8887ab1f0d35cb946",
+      "byte_len": 29,
+      "msg_type": 64,
+      "msg_name": "INPUT_MOUSE_MOVE",
+      "channel": 3,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 2,
+      "timestamp_us": 1100500,
+      "payload_len": 5,
+      "notes": "Relative signed delta trackpad move"
+    },
+    {
+      "id": "41_input_mouse_btn",
+      "file": "41_input_mouse_btn.bin",
+      "sha256": "8792e91f8e820eac1580d9c8ec5eb02664771eebf175879b8c6595e5ee9152de",
+      "byte_len": 30,
+      "msg_type": 65,
+      "msg_name": "INPUT_MOUSE_BTN",
+      "channel": 3,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 3,
+      "timestamp_us": 1101000,
+      "payload_len": 6,
+      "notes": "Left mouse button down"
+    },
+    {
+      "id": "42_input_mouse_scroll",
+      "file": "42_input_mouse_scroll.bin",
+      "sha256": "ca654377cbb567dacd2cc25be14033d1d478806e56f16d7035899e3dbcc09309",
+      "byte_len": 32,
+      "msg_type": 66,
+      "msg_name": "INPUT_MOUSE_SCROLL",
+      "channel": 3,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 4,
+      "timestamp_us": 1102000,
+      "payload_len": 8,
+      "notes": "2-axis signed pixel scroll"
+    },
+    {
+      "id": "43_input_key",
+      "file": "43_input_key.bin",
+      "sha256": "03600765fa8f3111b2e5a7ec891de20e7955be756f2de096d40daeb0cfd136c8",
+      "byte_len": 35,
+      "msg_type": 67,
+      "msg_name": "INPUT_KEY",
+      "channel": 3,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 12,
+      "timestamp_us": 1103000,
+      "payload_len": 11,
+      "notes": "USB HID key + Spanish UTF-8 commit"
+    },
+    {
+      "id": "44_input_touch",
+      "file": "44_input_touch.bin",
+      "sha256": "f4ff6f141b1a01edfb994d98dfe2ce237b0f55af74bf2cf73de6f435d00e98f4",
+      "byte_len": 43,
+      "msg_type": 68,
+      "msg_name": "INPUT_TOUCH",
+      "channel": 3,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 13,
+      "timestamp_us": 1104000,
+      "payload_len": 19,
+      "notes": "2-finger multi-touch contact frame"
+    },
+    {
+      "id": "45_input_stylus",
+      "file": "45_input_stylus.bin",
+      "sha256": "38b55528b8d72f5791a848133282f91d39925132ad19c9fc68e0cd924b93ad56",
+      "byte_len": 36,
+      "msg_type": 69,
+      "msg_name": "INPUT_STYLUS",
+      "channel": 3,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 14,
+      "timestamp_us": 1105000,
+      "payload_len": 12,
+      "notes": "Active stylus move with barrel button, pressure, and signed tilt"
+    },
+    {
+      "id": "50_clipboard_sync",
+      "file": "50_clipboard_sync.bin",
+      "sha256": "a7b27a3fb863d3c71a0a73f8b619c8d07949e8506546974159575f9952d97501",
+      "byte_len": 102,
+      "msg_type": 80,
+      "msg_name": "CLIPBOARD_SYNC",
+      "channel": 4,
+      "flags": 0,
+      "reserved": 0,
+      "seq": 7,
+      "timestamp_us": 1200000,
+      "payload_len": 78,
+      "notes": "UTF-8 Spanish clipboard sync"
+    }
+  ],
+  "auth_cases": [
+    {
+      "id": "pin_482913_challenge",
+      "auth_method": 0,
+      "pin": "482913",
+      "pin_key_hex": "4a8eec4925826f4b60526d7ac3c0a9b61ef54ac19233bafce2f4a13eb49395d2",
+      "session_token_hex": null,
+      "session_nonce_hex": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+      "client_nonce_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "expected_mac_hex": "a9bc8f3b1092ff386909f135d4b091e159804f913dd1c4f566b3efc1d4b0822e"
+    },
+    {
+      "id": "token_reconnect_challenge",
+      "auth_method": 1,
+      "pin": null,
+      "pin_key_hex": null,
+      "session_token_hex": "505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+      "session_nonce_hex": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+      "client_nonce_hex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+      "expected_mac_hex": "fe20195530adacc8f63624d7e98769e779899d7692296bd6b7496fc416551b83"
+    }
+  ],
+  "invalid_pins": [
+    "",
+    "12345",
+    "1234567",
+    "12345a",
+    " 12345",
+    "١٢٣٤٥٦"
+  ],
+  "clipboard_hashes": [
+    {
+      "id": "empty",
+      "text": "",
+      "expected_sha256_hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "id": "spanish_utf8",
+      "text": "¡Hola desde ScreenLink! España: ñ, á, é, í, ó, ú, ¿qué tal?",
+      "expected_sha256_hex": "4f6c2a0075cbf463623ee637634b5eef054f01db4788a80447da8c6d6dfe678f"
+    }
+  ],
+  "aead_packets": [
+    {
+      "id": "enc_clipboard_sync_pin_h2c",
+      "file": "enc_clipboard_sync_pin_h2c.bin",
+      "sha256": "21a15d44218f714dd99cc0450f1e41dd350c6c02d0717ddf58fc0bb54bd39bbe",
+      "plaintext_file": "50_clipboard_sync.bin",
+      "plaintext_sha256": "a7b27a3fb863d3c71a0a73f8b619c8d07949e8506546974159575f9952d97501",
+      "auth_method": 0,
+      "pin": "482913",
+      "session_token_hex": null,
+      "session_nonce_hex": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+      "client_nonce_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "hkdf_info": "screenlink-v1-aead-key",
+      "hkdf_prk_hex": "358ed8cbcbf8113c2ee1464cd3ea4bafd224e0b2e724a7d204504c86250bb3dc",
+      "derived_key_hex": "8691a73e3d004252f80d885fe99b040cf3ef2d7b039a39b2f63deb55fd702705",
+      "direction": 0,
+      "channel": 4,
+      "seq": 7,
+      "nonce_hex": "040000000000000700000000",
+      "aad_hex": "534c015004040000000000070000000000124f800000005e",
+      "ciphertext_len": 94
+    },
+    {
+      "id": "enc_input_key_pin_c2h",
+      "file": "enc_input_key_pin_c2h.bin",
+      "sha256": "78f038657f8e82c1685af1695d02f8dba80f7703d1009ebec271399d038fa2c3",
+      "plaintext_file": "43_input_key.bin",
+      "plaintext_sha256": "03600765fa8f3111b2e5a7ec891de20e7955be756f2de096d40daeb0cfd136c8",
+      "auth_method": 0,
+      "pin": "482913",
+      "session_token_hex": null,
+      "session_nonce_hex": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+      "client_nonce_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "hkdf_info": "screenlink-v1-aead-key",
+      "hkdf_prk_hex": "358ed8cbcbf8113c2ee1464cd3ea4bafd224e0b2e724a7d204504c86250bb3dc",
+      "derived_key_hex": "8691a73e3d004252f80d885fe99b040cf3ef2d7b039a39b2f63deb55fd702705",
+      "direction": 1,
+      "channel": 3,
+      "seq": 12,
+      "nonce_hex": "030000000000000c00000001",
+      "aad_hex": "534c0143040300000000000c000000000010d4980000001b",
+      "ciphertext_len": 27
+    },
+    {
+      "id": "enc_heartbeat_token_c2h",
+      "file": "enc_heartbeat_token_c2h.bin",
+      "sha256": "2f54e53caaaa88164edf169d2827004f18faea7380e5e662234b0fbb9f746ac2",
+      "plaintext_file": "09_heartbeat.bin",
+      "plaintext_sha256": "8a735480a32c5a8f1746c2bdf1454761b99895b7a0572465216fc43949f95449",
+      "auth_method": 1,
+      "pin": null,
+      "session_token_hex": "505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+      "session_nonce_hex": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+      "client_nonce_hex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+      "hkdf_info": "screenlink-v1-aead-key",
+      "hkdf_prk_hex": "7160158f96d81aae94be7fe0b9241bd529581e4901d775c3ef044f2a7d8eccc2",
+      "derived_key_hex": "ffde3e2df9733676506f50e8ed73c5fa4a79db80b2adc95ac8a94ad6af95249e",
+      "direction": 1,
+      "channel": 0,
+      "seq": 9,
+      "nonce_hex": "000000000000000900000001",
+      "aad_hex": "534c0109040000000000000900000000001e848000000018",
+      "ciphertext_len": 24
+    }
+  ],
+  "udp_fragment_sets": [
+    {
+      "id": "idr_3000b_mtu1360",
+      "frame_id": 42,
+      "capture_pts_us": 2000000,
+      "encode_us": 1250,
+      "is_keyframe": true,
+      "max_udp_payload": 1360,
+      "fragments": [
+        {
+          "file": "video_frag_0.bin",
+          "sha256": "bb6d2767e26dd9a5b407626635c42bc2affd1e980b5de535dddc21cc68aeaa40",
+          "byte_len": 1360,
+          "frag_idx": 0,
+          "frag_count": 3,
+          "payload_len": 1336,
+          "nalu_len": 1316
+        },
+        {
+          "file": "video_frag_1.bin",
+          "sha256": "d7bc4a28cf51f1bd99e707edafb4f7ddf9e839286048a471329ece476c7e1e18",
+          "byte_len": 1360,
+          "frag_idx": 1,
+          "frag_count": 3,
+          "payload_len": 1336,
+          "nalu_len": 1316
+        },
+        {
+          "file": "video_frag_2.bin",
+          "sha256": "67d575e9bf8e4f426f7eeb9741a069cb93c9eeb7bc07d15d1d8d5761da5c3521",
+          "byte_len": 412,
+          "frag_idx": 2,
+          "frag_count": 3,
+          "payload_len": 388,
+          "nalu_len": 368
+        }
+      ],
+      "expected_reassembled_file": "video_reassembled.bin",
+      "expected_reassembled_sha256": "bc77f588441c00612e343bd578c2ca6085f1ba03505d53ee5f0e058c59178caa",
+      "expected_reassembled_len": 3000
+    }
+  ],
+  "avcc_to_annexb": [
+    {
+      "id": "h264_sps_pps_sei_idr",
+      "codec": "h264",
+      "parameter_sets_hex": [
+        "67640028acd940780227e5c044000003000400000300f03c60c658",
+        "68ebe3cb22c0"
+      ],
+      "input_avcc_file": "avcc_h264_input.bin",
+      "input_avcc_sha256": "9c441a553528948e3ad4f7eb47e5b159c0d7c7d7b374fd556be8ab61575fd629",
+      "expected_annexb_file": "annexb_h264_expected.bin",
+      "expected_annexb_sha256": "4dabb98ec3ac62236345b06cdf29bdfa6b98680fa29722c55e4b9485899a1cbc",
+      "expected_nalu_types": [
+        7,
+        8,
+        6,
+        5
+      ]
+    },
+    {
+      "id": "hevc_vps_sps_pps_idr",
+      "codec": "hevc",
+      "parameter_sets_hex": [
+        "40010c01ffff016000000300900000030000030078959809",
+        "420101016000000300900000030000030078a003c08010e596566924ca",
+        "4401c173d189"
+      ],
+      "input_avcc_file": "avcc_hevc_input.bin",
+      "input_avcc_sha256": "1e1b7f3b55d6d13f437815289e0f34038848527deeda757e650134b8af9fbadb",
+      "expected_annexb_file": "annexb_hevc_expected.bin",
+      "expected_annexb_sha256": "84dfdd4ccb16e72e105600eb6deccde3a0a31a84de8346b2a992af3eaa85cfca",
+      "expected_nalu_types": [
+        32,
+        33,
+        34,
+        19
+      ]
+    }
+  ],
+  "ntp_cases": [
+    {
+      "id": "lan_positive_offset",
+      "t1_us": 1000000,
+      "t2_us": 1050000,
+      "t3_us": 1050500,
+      "t4_us": 1004500,
+      "expected_rtt_us": 4000,
+      "expected_offset_us": 48000
+    },
+    {
+      "id": "lan_negative_offset",
+      "t1_us": 2000000,
+      "t2_us": 1900000,
+      "t3_us": 1900200,
+      "t4_us": 2001200,
+      "expected_rtt_us": 1000,
+      "expected_offset_us": -100500
+    },
+    {
+      "id": "usb_sub_ms",
+      "t1_us": 500000,
+      "t2_us": 500300,
+      "t3_us": 500400,
+      "t4_us": 500800,
+      "expected_rtt_us": 700,
+      "expected_offset_us": -50
+    },
+    {
+      "id": "clock_skew_clamped",
+      "t1_us": 1000000,
+      "t2_us": 1000500,
+      "t3_us": 1005000,
+      "t4_us": 1002000,
+      "expected_rtt_us": 0,
+      "expected_offset_us": 1750
+    }
+  ],
+  "abr_cases": [
+    {
+      "id": "wifi_aimd_full_cycle",
+      "min_kbps": 4000,
+      "max_kbps": 50000,
+      "initial_kbps": 18000,
+      "steps": [
+        {
+          "loss_permille": 6,
+          "rtt_us": 5000,
+          "expected_kbps": 13500,
+          "expected_clean_streak": 0
+        },
+        {
+          "loss_permille": 0,
+          "rtt_us": 16000,
+          "expected_kbps": 10125,
+          "expected_clean_streak": 0
+        },
+        {
+          "loss_permille": 10,
+          "rtt_us": 20000,
+          "expected_kbps": 7593,
+          "expected_clean_streak": 0
+        },
+        {
+          "loss_permille": 10,
+          "rtt_us": 20000,
+          "expected_kbps": 5694,
+          "expected_clean_streak": 0
+        },
+        {
+          "loss_permille": 10,
+          "rtt_us": 20000,
+          "expected_kbps": 4270,
+          "expected_clean_streak": 0
+        },
+        {
+          "loss_permille": 10,
+          "rtt_us": 20000,
+          "expected_kbps": 4000,
+          "expected_clean_streak": 0
+        },
+        {
+          "loss_permille": 0,
+          "rtt_us": 5000,
+          "expected_kbps": 4000,
+          "expected_clean_streak": 1
+        },
+        {
+          "loss_permille": 0,
+          "rtt_us": 10000,
+          "expected_kbps": 4000,
+          "expected_clean_streak": 0
+        },
+        {
+          "loss_permille": 0,
+          "rtt_us": 5000,
+          "expected_kbps": 4000,
+          "expected_clean_streak": 1
+        },
+        {
+          "loss_permille": 0,
+          "rtt_us": 6000,
+          "expected_kbps": 4000,
+          "expected_clean_streak": 2
+        },
+        {
+          "loss_permille": 0,
+          "rtt_us": 7000,
+          "expected_kbps": 4000,
+          "expected_clean_streak": 3
+        },
+        {
+          "loss_permille": 0,
+          "rtt_us": 7999,
+          "expected_kbps": 6000,
+          "expected_clean_streak": 0
+        }
+      ]
+    },
+    {
+      "id": "wifi_aimd_ceiling_clamp",
+      "min_kbps": 4000,
+      "max_kbps": 50000,
+      "initial_kbps": 49000,
+      "steps": [
+        {
+          "loss_permille": 0,
+          "rtt_us": 4000,
+          "expected_kbps": 49000,
+          "expected_clean_streak": 1
+        },
+        {
+          "loss_permille": 0,
+          "rtt_us": 4000,
+          "expected_kbps": 49000,
+          "expected_clean_streak": 2
+        },
+        {
+          "loss_permille": 0,
+          "rtt_us": 4000,
+          "expected_kbps": 49000,
+          "expected_clean_streak": 3
+        },
+        {
+          "loss_permille": 0,
+          "rtt_us": 4000,
+          "expected_kbps": 50000,
+          "expected_clean_streak": 0
+        }
+      ]
+    }
+  ]
+}

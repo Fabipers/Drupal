@@ -1,0 +1,20 @@
+[package]
+name = "screenlink-protocol"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+license = "MIT OR Apache-2.0"
+description = "ScreenLink v1 ultra-low-latency binary wire protocol, framing, UDP fragmentation, Annex-B/AVCC normalization, AEAD cryptography, and NTP/AIMD telemetry."
+
+[dependencies]
+chacha20poly1305 = "0.10.1"
+hex = "0.4.3"
+hkdf = "0.12.4"
+hmac = "0.12.1"
+rand = "0.8.8"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10.9"
+subtle = "2.6.1"
+thiserror = "2.0"
+zeroize = { version = "1.8", features = ["derive"] }

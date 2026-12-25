@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ScreenLink</string>
+    <string name="subtitle">Ultra-Low-Latency Extended Display</string>
+    <string name="usb_connect">USB Wired (1-Tap)</string>
+    <string name="usb_subtitle">Zero-delay over USB cable (adb reverse 127.0.0.1)</string>
+    <string name="wifi_hosts">Discovered on Wi-Fi LAN</string>
+    <string name="saved_hosts">Saved Computers (MacBook / PC)</string>
+    <string name="manual_connect">Manual IP / QR URI</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="pin_label">6-Digit PIN</string>
+    <string name="host_ip_label">Host IP Address</string>
+    <string name="display_extend">Extend</string>
+    <string name="display_mirror">Mirror</string>
+</resources>

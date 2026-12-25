@@ -1,0 +1,22 @@
+[package]
+name = "host-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+hostname.workspace = true
+host-platform.workspace = true
+qrcode.workspace = true
+rand.workspace = true
+screenlink-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true

@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScreenLink Host Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      background: #0f172a;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; display: flex; align-items: center; gap: 0.5rem; }
+    .badge {
+      font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 999px;
+      background: #1e293b; color: var(--accent); border: 1px solid #334155;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1rem;
+      padding: 1.5rem;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .card h2 { margin-top: 0; font-size: 1rem; color: var(--accent); }
+    .pin-box {
+      font-size: 2rem; font-weight: 700; letter-spacing: 0.25rem;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      color: #fff; margin: 0.5rem 0;
+    }
+    .qr-wrap {
+      background: #fff; padding: 10px; border-radius: 8px;
+      display: inline-block; margin: 0.5rem 0;
+    }
+    .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
+    button, select, input {
+      background: #1e293b; color: var(--text); border: 1px solid #334155;
+      border-radius: 8px; padding: 0.45rem 0.8rem; font-size: 0.875rem;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: #0284c7; border-color: #0ea5e9; color: #fff; }
+    button.danger { background: #991b1b; border-color: #ef4444; color: #fff; }
+    .stat-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem;
+    }
+    .stat { background: #0f172a; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border); }
+    .stat label { display: block; font-size: 0.75rem; color: var(--muted); }
+    .stat span { font-size: 1.2rem; font-weight: 700; }
+    .pill { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 6px; font-size: 0.75rem; font-weight: 600; }
+    .pill.ok { background: #14532d; color: #86efac; }
+    .pill.warn { background: #78350f; color: #fde68a; }
+    .pill.error { background: #7f1d1d; color: #fca5a5; }
+    .list-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 0.5rem 0; border-bottom: 1px solid var(--border);
+    }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ScreenLink <span class="badge" id="hostMeta">v0.1.0</span></h1>
+    <div class="row">
+      <span id="connBadge" class="pill warn">Esperando tablet</span>
+      <button id="langToggle" onclick="toggleLang()">EN</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card">
+      <h2 data-i18n="pairing">Emparejamiento (QR / PIN)</h2>
+      <div class="muted" id="hostInfo">—</div>
+      <div class="pin-box" id="pinVal">------</div>
+      <div class="qr-wrap" id="qrWrap"></div>
+      <div class="row">
+        <button class="primary" onclick="rotatePin()" data-i18n="rotatePin">Rotar PIN</button>
+        <span class="muted" id="adbBadge">USB ADB: —</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="display">Pantalla y Calidad</h2>
+      <div class="row">
+        <label data-i18n="mode">Modo:</label>
+        <select id="modeSel" onchange="saveConfig()">
+          <option value="extend">Extender (Extend)</option>
+          <option value="mirror">Espejo (Mirror)</option>
+        </select>
+        <label data-i18n="preset">Calidad:</label>
+        <select id="presetSel" onchange="saveConfig()">
+          <option value="ultra_low_latency">Ultra Baja Latencia</option>
+          <option value="balanced">Balanceado</option>
+          <option value="crisp_text">Texto Nítido</option>
+          <option value="cinema">Multimedia / Cine</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>Res:</label>
+        <select id="resSel" onchange="saveConfig()">
+          <option value="1280x720">1280×720</option>
+          <option value="1920x1080">1920×1080</option>
+          <option value="2560x1440">2560×1440</option>
+          <option value="2560x1600">2560×1600</option>
+        </select>
+        <label>FPS:</label>
+        <select id="fpsSel" onchange="saveConfig()">
+          <option value="30">30</option>
+          <option value="60">60</option>
+          <option value="90">90</option>
+          <option value="120">120</option>
+        </select>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="abrChk" onchange="saveConfig()" /> ABR</label>
+        <label><input type="checkbox" id="audioChk" onchange="saveConfig()" /> <span data-i18n="audio">Audio</span></label>
+        <label><input type="checkbox" id="clipChk" onchange="saveConfig()" /> <span data-i18n="clipboard">Portapapeles</span></label>
+        <label><input type="checkbox" id="inputChk" onchange="saveConfig()" /> <span data-i18n="input">Táctil/Lápiz</span></label>
+      </div>
+      <div class="row" style="margin-top:0.75rem">
+        <button class="danger" onclick="disconnectSession()" data-i18n="disconnect">Desconectar Tablet</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="telemetry">Telemetría en Vivo</h2>
+      <div class="stat-grid">
+        <div class="stat"><label>FPS</label><span id="tFps">0.0</span></div>
+        <div class="stat"><label>Encode (ms)</label><span id="tEnc">0.0</span></div>
+        <div class="stat"><label>RTT (ms)</label><span id="tRtt">0.0</span></div>
+        <div class="stat"><label>Bitrate (Mbps)</label><span id="tBr">0.0</span></div>
+      </div>
+      <p class="muted" id="tMeta" style="margin-top:0.75rem">Encoder: —</p>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="devices">Dispositivos Emparejados</h2>
+      <div id="devicesList" class="muted">—</div>
+      <h2 style="margin-top:1.25rem" data-i18n="preflight">Diagnóstico del Sistema</h2>
+      <div id="preflightList"></div>
+    </section>
+  </main>
+
+  <script>
+    let lang = (navigator.language || 'es').startsWith('es') ? 'es' : 'en';
+    const dict = {
+      es: {
+        pairing: 'Emparejamiento (QR / PIN)',
+        rotatePin: 'Rotar PIN',
+        display: 'Pantalla y Calidad',
+        mode: 'Modo:',
+        preset: 'Calidad:',
+        audio: 'Audio',
+        clipboard: 'Portapapeles',
+        input: 'Táctil/Lápiz',
+        disconnect: 'Desconectar Tablet',
+        telemetry: 'Telemetría en Vivo',
+        devices: 'Dispositivos Emparejados',
+        preflight: 'Diagnóstico del Sistema',
+        waiting: 'Esperando tablet',
+        connected: 'Conectado: ',
+        revoke: 'Revocar',
+        revoked: 'Revocado',
+        none: 'Ninguno todavía'
+      },
+      en: {
+        pairing: 'Pairing (QR / PIN)',
+        rotatePin: 'Rotate PIN',
+        display: 'Display & Quality',
+        mode: 'Mode:',
+        preset: 'Quality:',
+        audio: 'Audio',
+        clipboard: 'Clipboard',
+        input: 'Touch/Stylus',
+        disconnect: 'Disconnect Tablet',
+        telemetry: 'Live Telemetry',
+        devices: 'Paired Devices',
+        preflight: 'System Diagnostics',
+        waiting: 'Waiting for tablet',
+        connected: 'Connected: ',
+        revoke: 'Revoke',
+        revoked: 'Revoked',
+        none: 'None yet'
+      }
+    };
+
+    function applyLang() {
+      document.documentElement.lang = lang;
+      document.getElementById('langToggle').textContent = lang === 'es' ? 'EN' : 'ES';
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (dict[lang][k]) el.textContent = dict[lang][k];
+      });
+    }
+    function toggleLang() { lang = lang === 'es' ? 'en' : 'es'; applyLang(); fetchStatus(); }
+
+    function render(data) {
+      document.getElementById('hostMeta').textContent = `${data.os.toUpperCase()} · v${data.version}`;
+      document.getElementById('hostInfo').textContent = `${data.host_name} · TCP :${data.control_port} · Media :${data.media_port}`;
+      document.getElementById('pinVal').textContent = data.pin;
+      document.getElementById('qrWrap').innerHTML = data.qr_svg;
+      document.getElementById('adbBadge').textContent = `USB ADB: ${data.adb_status.state}`;
+
+      const badge = document.getElementById('connBadge');
+      if (data.active_session) {
+        badge.className = 'pill ok';
+        badge.textContent = dict[lang].connected + data.active_session.device_name;
+      } else {
+        badge.className = 'pill warn';
+        badge.textContent = dict[lang].waiting;
+      }
+
+      const cfg = data.display_config;
+      document.getElementById('modeSel').value = cfg.mode;
+      document.getElementById('presetSel').value = cfg.quality_preset;
+      const resKey = `${cfg.width}x${cfg.height}`;
+      const resSel = document.getElementById('resSel');
+      if ([...resSel.options].some(o => o.value === resKey)) resSel.value = resKey;
+      document.getElementById('fpsSel').value = String(cfg.fps);
+      document.getElementById('abrChk').checked = cfg.abr_enabled;
+      document.getElementById('audioChk').checked = cfg.audio_enabled;
+      document.getElementById('clipChk').checked = cfg.clipboard_enabled;
+      document.getElementById('inputChk').checked = cfg.input_enabled;
+
+      const t = data.telemetry;
+      document.getElementById('tFps').textContent = (t.fps || 0).toFixed(1);
+      document.getElementById('tEnc').textContent = (t.encode_ms || 0).toFixed(2);
+      document.getElementById('tRtt').textContent = (t.rtt_ms || 0).toFixed(2);
+      document.getElementById('tBr').textContent = ((t.bitrate_kbps || 0) / 1000).toFixed(1);
+      document.getElementById('tMeta').textContent =
+        `Encoder: ${t.encoder_name || '—'} · Transport: ${t.transport || '—'} · Frames: ${t.frames_sent || 0}`;
+
+      const devEl = document.getElementById('devicesList');
+      if (!data.paired_devices || data.paired_devices.length === 0) {
+        devEl.innerHTML = `<span class="muted">${dict[lang].none}</span>`;
+      } else {
+        devEl.innerHTML = data.paired_devices.map(d => `
+          <div class="list-item">
+            <span>${d.name}</span>
+            ${d.revoked
+              ? `<span class="pill error">${dict[lang].revoked}</span>`
+              : `<button class="danger" onclick="revokeDevice('${d.id}')">${dict[lang].revoke}</button>`}
+          </div>`).join('');
+      }
+
+      const pfEl = document.getElementById('preflightList');
+      pfEl.innerHTML = (data.preflight || []).map(p => `
+        <div class="list-item">
+          <div>
+            <strong>${lang === 'es' ? p.title_es : p.title_en}</strong>
+            <div class="muted">${lang === 'es' ? p.detail_es : p.detail_en}</div>
+          </div>
+          <span class="pill ${p.status}">${p.status.toUpperCase()}</span>
+        </div>`).join('');
+    }
+
+    async function fetchStatus() {
+      const r = await fetch('/api/status');
+      if (r.ok) render(await r.json());
+    }
+    async function rotatePin() {
+      await fetch('/api/pin/rotate', { method: 'POST' });
+      fetchStatus();
+    }
+    async function saveConfig() {
+      const [w, h] = document.getElementById('resSel').value.split('x').map(Number);
+      await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: document.getElementById('modeSel').value,
+          quality_preset: document.getElementById('presetSel').value,
+          width: w, height: h,
+          fps: Number(document.getElementById('fpsSel').value),
+          abr_enabled: document.getElementById('abrChk').checked,
+          audio_enabled: document.getElementById('audioChk').checked,
+          clipboard_enabled: document.getElementById('clipChk').checked,
+          input_enabled: document.getElementById('inputChk').checked
+        })
+      });
+      fetchStatus();
+    }
+    async function disconnectSession() {
+      await fetch('/api/session/disconnect', { method: 'POST' });
+      fetchStatus();
+    }
+    async function revokeDevice(id) {
+      await fetch(`/api/devices/${id}/revoke`, { method: 'POST' });
+      fetchStatus();
+    }
+
+    applyLang();
+    fetchStatus();
+    (function connectWs() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}/ws`);
+      ws.onmessage = ev => { try { render(JSON.parse(ev.data)); } catch (_) {} };
+      ws.onclose = () => setTimeout(connectWs, 1500);
+    })();
+  </script>
+</body>
+</html>
