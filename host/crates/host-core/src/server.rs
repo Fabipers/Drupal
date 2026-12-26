@@ -1046,7 +1046,7 @@ async fn video_stream_loop(
         return;
     }
 
-    let (tx, mut rx) = tokio::sync::mpsc::channel::<host_platform::EncodedPacket>(1);
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<host_platform::EncodedPacket>(2);
     let stop_enc = stop.clone();
     let enc_idr_rx = force_idr_rx;
     let enc_br_rx = bitrate_rx;
@@ -1055,7 +1055,7 @@ async fn video_stream_loop(
     let enc_handle = tokio::task::spawn_blocking(move || {
         let mut last_idr_counter = *enc_idr_rx.borrow();
         let mut last_bitrate = *enc_br_rx.borrow();
-        let mut first_frame = true;
+        let mut pending_idr = true;
 
         while !stop_enc.load(Ordering::Relaxed) {
             let cur_br = *enc_br_rx.borrow();
@@ -1064,21 +1064,28 @@ async fn video_stream_loop(
                 last_bitrate = cur_br;
             }
             let cur_idr = *enc_idr_rx.borrow();
-            let force_idr = first_frame || cur_idr != last_idr_counter;
-            last_idr_counter = cur_idr;
-            first_frame = false;
+            if cur_idr != last_idr_counter {
+                pending_idr = true;
+                last_idr_counter = cur_idr;
+            }
 
             match capture.next_frame(50) {
-                Ok(Some(frame)) => match encoder.encode(&frame, force_idr) {
-                    Ok(pkt) => {
-                        if tx.blocking_send(pkt).is_err() {
-                            break;
+                Ok(Some(frame)) => {
+                    let force_idr = pending_idr;
+                    match encoder.encode(&frame, force_idr) {
+                        Ok(pkt) => {
+                            if force_idr {
+                                pending_idr = false;
+                            }
+                            if tx.blocking_send(pkt).is_err() {
+                                break;
+                            }
+                        }
+                        Err(e) => {
+                            warn!(%e, "video encode error");
                         }
                     }
-                    Err(e) => {
-                        warn!(%e, "video encode error");
-                    }
-                },
+                }
                 Ok(None) => continue,
                 Err(e) => {
                     warn!(%e, "capture error");
@@ -1143,7 +1150,8 @@ async fn video_stream_loop(
                 has_codec_config: pkt.codec_config.is_some(),
             };
             if let Ok(frags) = frag.fragment(meta, &pkt.data) {
-                for vf in frags {
+                let total_frags = frags.len();
+                for (idx, vf) in frags.into_iter().enumerate() {
                     let payload = Payload::VideoFrame(vf.payload);
                     if send_udp_payload(
                         &udp_socket,
@@ -1158,6 +1166,10 @@ async fn video_stream_loop(
                     .is_err()
                     {
                         break;
+                    }
+                    // Gentle burst pacing on large multi-fragment keyframes prevents Wi-Fi UDP TX drops
+                    if total_frags > 16 && (idx & 7) == 7 {
+                        tokio::task::yield_now().await;
                     }
                 }
             }

@@ -250,6 +250,7 @@ pub struct MacOsCaptureBackend {
     running: bool,
     frame_idx: u64,
     last_frame_at: Option<Instant>,
+    last_real_frame_at: Option<Instant>,
     last_spawn_attempt: Option<Instant>,
     stream_child: Option<Child>,
     frame_rx: Option<Receiver<SlvfFrame>>,
@@ -271,6 +272,7 @@ impl MacOsCaptureBackend {
             running: false,
             frame_idx: 0,
             last_frame_at: None,
+            last_real_frame_at: None,
             last_spawn_attempt: None,
             stream_child: None,
             frame_rx: None,
@@ -285,7 +287,9 @@ impl MacOsCaptureBackend {
             return;
         };
         self.stop_helper_stream();
-        self.last_spawn_attempt = Some(Instant::now());
+        let now = Instant::now();
+        self.last_spawn_attempt = Some(now);
+        self.last_real_frame_at = Some(now);
 
         let mut child = match Command::new(&helper)
             .args([
@@ -320,13 +324,14 @@ impl MacOsCaptureBackend {
         }
 
         if let Some(mut stdout) = child.stdout.take() {
-            let (tx, rx) = sync_channel::<SlvfFrame>(1);
+            let (tx, rx) = sync_channel::<SlvfFrame>(3);
             std::thread::spawn(move || {
                 let mut hdr = [0u8; 17];
                 while stdout.read_exact(&mut hdr).is_ok() {
                     if &hdr[0..4] != b"SLVF" {
                         break;
                     }
+                    let is_keyframe = (hdr[4] & 0x01) != 0;
                     let encode_us = u32::from_be_bytes([hdr[5], hdr[6], hdr[7], hdr[8]]);
                     let cfg_len = u32::from_be_bytes([hdr[9], hdr[10], hdr[11], hdr[12]]) as usize;
                     let dat_len = u32::from_be_bytes([hdr[13], hdr[14], hdr[15], hdr[16]]) as usize;
@@ -343,8 +348,16 @@ impl MacOsCaptureBackend {
                     if stdout.read_exact(&mut data).is_err() {
                         break;
                     }
-                    // Non-blocking try_send keeps queue depth <= 2 so latency never builds up.
-                    let _ = tx.try_send(SlvfFrame { encode_us, data });
+                    let frame = SlvfFrame { encode_us, data };
+                    if is_keyframe {
+                        // NEVER drop an IDR keyframe; losing SPS/PPS+IDR blanks the decoder!
+                        if tx.send(frame).is_err() {
+                            break;
+                        }
+                    } else if tx.try_send(frame).is_err() {
+                        // Dropped a P-frame to keep queue latency near zero; request fresh IDR so reference chain stays clean.
+                        send_helper_cmd("IDR\n");
+                    }
                 }
             });
             self.frame_rx = Some(rx);
@@ -387,6 +400,7 @@ impl CaptureBackend for MacOsCaptureBackend {
         self.running = true;
         self.frame_idx = 0;
         self.last_frame_at = None;
+        self.last_real_frame_at = None;
         self.try_spawn_helper_stream();
         Ok(())
     }
@@ -399,6 +413,7 @@ impl CaptureBackend for MacOsCaptureBackend {
         if let Some(ref rx) = self.frame_rx {
             match rx.recv_timeout(Duration::from_millis(timeout_ms.max(5))) {
                 Ok(slvf) => {
+                    self.last_real_frame_at = Some(Instant::now());
                     return Ok(Some(CapturedFrame {
                         width: self.width,
                         height: self.height,
@@ -408,7 +423,17 @@ impl CaptureBackend for MacOsCaptureBackend {
                         data: slvf.data,
                     }));
                 }
-                Err(RecvTimeoutError::Timeout) => return Ok(None),
+                Err(RecvTimeoutError::Timeout) => {
+                    let stalled = self
+                        .last_real_frame_at
+                        .map(|t| t.elapsed() >= Duration::from_millis(3500))
+                        .unwrap_or(false);
+                    if !stalled {
+                        return Ok(None);
+                    }
+                    warn!("screenlink-vd-helper produced 0 frames for 3.5s (check macOS Screen Recording permission); restarting stream & emitting diagnostic frame");
+                    self.stop_helper_stream();
+                }
                 Err(RecvTimeoutError::Disconnected) => {
                     warn!("ScreenCaptureKit stream disconnected (check macOS Screen Recording permission); will retry");
                     self.stop_helper_stream();

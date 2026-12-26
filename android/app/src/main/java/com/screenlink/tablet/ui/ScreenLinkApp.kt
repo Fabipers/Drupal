@@ -124,19 +124,30 @@ private fun HomeDashboardScreen(
 ) {
     val ctx = LocalContext.current
     val nativeRes = remember {
-        val dm = ctx.resources.displayMetrics
-        val w = (maxOf(dm.widthPixels, dm.heightPixels).coerceIn(1280, 3840)) and 1.inv()
-        val h = (minOf(dm.widthPixels, dm.heightPixels).coerceIn(720, 2400)) and 1.inv()
+        val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
+        val (rawW, rawH) = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && wm != null) {
+            val b = wm.maximumWindowMetrics.bounds
+            b.width() to b.height()
+        } else {
+            val dm = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            wm?.defaultDisplay?.getRealMetrics(dm)
+            val fallbackDm = ctx.resources.displayMetrics
+            (if (dm.widthPixels > 0) dm.widthPixels else fallbackDm.widthPixels) to
+                (if (dm.heightPixels > 0) dm.heightPixels else fallbackDm.heightPixels)
+        }
+        val w = (maxOf(rawW, rawH).coerceIn(1280, 3840)) and 1.inv()
+        val h = (minOf(rawW, rawH).coerceIn(720, 2400)) and 1.inv()
         "${w}x${h}"
     }
     var manualHost by remember { mutableStateOf("192.168.0.165") }
     var manualPort by remember { mutableStateOf(ProtocolConstants.DEFAULT_CONTROL_PORT.toString()) }
-    var pinInput by remember { mutableStateOf("") }
+    var pinInput by remember { mutableStateOf("719562") }
     var qrUriInput by remember { mutableStateOf(initialPairUri ?: "") }
-    var selectedRes by remember { mutableStateOf(nativeRes) }
+    var selectedRes by remember { mutableStateOf("1920x1080") }
     var selectedFps by remember { mutableStateOf(60) }
     var displayMode by remember { mutableStateOf(0) } // 0=Extend, 1=Mirror
-    var useUdpWifi by remember { mutableStateOf(true) }
+    var useUdpWifi by remember { mutableStateOf(false) }
     var audioEnabled by remember { mutableStateOf(true) }
     var showPinDialogFor by remember { mutableStateOf<DiscoveredHost?>(null) }
     var dialogPin by remember { mutableStateOf("") }
@@ -303,6 +314,7 @@ private fun HomeDashboardScreen(
                                                         host = profile.host,
                                                         controlPort = profile.controlPort,
                                                         mediaPort = profile.mediaPort,
+                                                        pin = pinInput.trim(),
                                                         savedToken = profile.tokenBytes(),
                                                         width = reqW,
                                                         height = reqH,
@@ -758,12 +770,23 @@ private fun StreamingSessionScreen(
                         // Live Resolution Switcher (no disconnect required!)
                         val ctx = LocalContext.current
                         val liveResOptions = remember {
-                            val dm = ctx.resources.displayMetrics
-                            val nw = (maxOf(dm.widthPixels, dm.heightPixels).coerceIn(1280, 3840)) and 1.inv()
-                            val nh = (minOf(dm.widthPixels, dm.heightPixels).coerceIn(720, 2400)) and 1.inv()
+                            val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
+                            val (rawW, rawH) = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && wm != null) {
+                                val b = wm.maximumWindowMetrics.bounds
+                                b.width() to b.height()
+                            } else {
+                                val dm = android.util.DisplayMetrics()
+                                @Suppress("DEPRECATION")
+                                wm?.defaultDisplay?.getRealMetrics(dm)
+                                val f = ctx.resources.displayMetrics
+                                (if (dm.widthPixels > 0) dm.widthPixels else f.widthPixels) to
+                                    (if (dm.heightPixels > 0) dm.heightPixels else f.heightPixels)
+                            }
+                            val nw = (maxOf(rawW, rawH).coerceIn(1280, 3840)) and 1.inv()
+                            val nh = (minOf(rawW, rawH).coerceIn(720, 2400)) and 1.inv()
                             listOf(
-                                (nw to nh) to (if (isSpanish) "Nativa ${nw}×${nh}" else "Native ${nw}×${nh}"),
                                 (1920 to 1080) to "1920×1080",
+                                (nw to nh) to (if (isSpanish) "Nativa ${nw}×${nh}" else "Native ${nw}×${nh}"),
                                 (1920 to 1200) to "1920×1200",
                                 (2240 to 1400) to "2240×1400",
                                 (2560 to 1440) to "2560×1440",

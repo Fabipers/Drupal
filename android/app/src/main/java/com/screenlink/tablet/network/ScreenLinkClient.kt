@@ -129,6 +129,17 @@ class ScreenLinkClient(
                 break
             } catch (e: Exception) {
                 val msg = e.message ?: "Connection lost"
+                if (msg.contains("Invalid Token")) {
+                    if (req.savedToken != null && ScreenLinkCrypto.validatePin(req.pin)) {
+                        req = req.copy(savedToken = null)
+                        continue
+                    }
+                    _state.value = SessionState.Error(
+                        "Token anterior expirado tras reiniciar el equipo: borra el equipo guardado (icono papelera) o conecta ingresando tu PIN de 6 dígitos."
+                    )
+                    running.set(false)
+                    break
+                }
                 if (msg.contains("Invalid PIN") || msg.contains("Rate limited") || msg.contains("Revoked")) {
                     _state.value = SessionState.Error(msg)
                     running.set(false)
@@ -152,6 +163,7 @@ class ScreenLinkClient(
     private suspend fun runSingleSession(req: ConnectionRequest): ByteArray? {
         channelSeqs.clear()
         reassembler.reset()
+        videoDecoder.resetStreamCache()
         aeadKey = null
         aeadActive = false
 
@@ -374,6 +386,9 @@ class ScreenLinkClient(
         when (pkt.header.msgType) {
             ProtocolConstants.MSG_DISPLAY_CONFIG_ACK -> {
                 val ack = DisplayConfigAckPayload.decode(pkt.payload)
+                if (ack.actualW != _telemetry.value.actualWidth || ack.actualH != _telemetry.value.actualHeight) {
+                    videoDecoder.resetStreamCache()
+                }
                 reassembler.reset()
                 onDisplayAck(ack)
                 _telemetry.value = _telemetry.value.copy(

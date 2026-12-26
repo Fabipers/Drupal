@@ -90,10 +90,8 @@ void *sl_create_virtual_display(
         unsigned int reqH = (height < 480 ? 480 : (height > 2400 ? 2400 : height)) & ~1u;
         double rate = (fps < 15.0 || fps > 120.0) ? 60.0 : fps;
 
-        unsigned int maxW = hidpi ? ((reqW * 2 > 5120) ? 5120 : reqW * 2) : (reqW > 3840 ? reqW : 3840);
-        unsigned int maxH = hidpi ? ((reqH * 2 > 3200) ? 3200 : reqH * 2) : (reqH > 2400 ? reqH : 2400);
-        if (maxW < 3840) maxW = 3840;
-        if (maxH < 2400) maxH = 2400;
+        unsigned int maxW = 3840;
+        unsigned int maxH = 2400;
 
         SLVirtualDisplayDescriptor *desc = [[descClass alloc] init];
         desc.queue = dispatch_get_main_queue();
@@ -102,7 +100,7 @@ void *sl_create_virtual_display(
         desc.maxPixelsHigh = maxH;
         desc.sizeInMillimeters = CGSizeMake(280.0, 175.0);
         desc.vendorID = 0x534C;
-        desc.productID = 0x0003;
+        desc.productID = 0x0004;
         desc.serialNum = 0x0001;
 
         SLVirtualDisplay *display = [[displayClass alloc] initWithDescriptor:desc];
@@ -114,16 +112,16 @@ void *sl_create_virtual_display(
         settings.hiDPI = hidpi ? 1 : 0;
 
         NSMutableArray *modeList = [NSMutableArray array];
-        // Requested exact resolution (both 1x and 2x HiDPI when within maxW/maxH)
+        // Requested exact resolution (both 1x and 2x HiDPI when within 3840x2400)
         sl_add_mode_pair(modeList, modeClass, reqW, reqH, rate, maxW, maxH);
 
         // Additional popular 16:10 & 16:9 tablet workspace presets selectable in macOS System Settings -> Displays
         const unsigned int presets[][2] = {
+            {1280, 800},
             {1440, 900},
             {1680, 1050},
             {1920, 1080},
             {1920, 1200},
-            {2000, 1200},
             {2240, 1400},
             {2560, 1440},
             {2560, 1600},
@@ -136,7 +134,13 @@ void *sl_create_virtual_display(
         settings.modes = modeList;
 
         if (![display applySettings:settings]) {
-            return NULL;
+            // Safe single-mode fallback if macOS WindowServer rejects the extended mode table
+            NSMutableArray *fallbackModes = [NSMutableArray array];
+            sl_add_mode_pair(fallbackModes, modeClass, reqW, reqH, rate, maxW, maxH);
+            settings.modes = fallbackModes;
+            if (![display applySettings:settings]) {
+                return NULL;
+            }
         }
 
         CGDirectDisplayID vid = display.displayID;

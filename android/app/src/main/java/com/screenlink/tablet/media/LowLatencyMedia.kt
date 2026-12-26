@@ -29,13 +29,15 @@ class LowLatencyVideoDecoder {
     private val inputLock = Any()
 
     @Volatile private var codec: MediaCodec? = null
+    @Volatile private var boundSurface: Surface? = null
     @Volatile private var drainRunning: Boolean = false
     private var drainThread: Thread? = null
 
     private var currentMime: String = MediaFormat.MIMETYPE_VIDEO_AVC
     private var width: Int = 1920
     private var height: Int = 1080
-    private var codecConfigBytes: ByteArray? = null
+    @Volatile private var codecConfigBytes: ByteArray? = null
+    @Volatile private var lastKeyframeBytes: ByteArray? = null
     private val syntheticPtsUs = AtomicLong(0)
     private val lastQueueTimeNs = AtomicLong(0)
 
@@ -48,62 +50,144 @@ class LowLatencyVideoDecoder {
         private set
 
     fun configure(surface: Surface, width: Int, height: Int, isHevc: Boolean, codecConfig: ByteArray? = null) {
-        synchronized(lifecycleLock) {
-            // Skip redundant reconfigure if dimensions & codec match and codec is already running
-            if (codec != null && drainRunning && this.width == width && this.height == height) {
-                val targetMime = if (isHevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
-                if (this.currentMime == targetMime && codecConfig == null) {
-                    return
-                }
-            }
+        if (!surface.isValid) return
+        val safeW = (width.coerceIn(640, 3840)) and 1.inv()
+        val safeH = (height.coerceIn(480, 2400)) and 1.inv()
+        val targetMime = if (isHevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
 
-            releaseInternal()
-            this.width = width
-            this.height = height
-            this.currentMime = if (isHevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+        synchronized(lifecycleLock) {
             if (codecConfig != null) {
                 this.codecConfigBytes = codecConfig
             }
-
-            val chosenName = selectLowLatencyDecoder(currentMime)
-            val mc = if (chosenName != null) {
-                decoderName = chosenName
-                isHardwareDecoder.set(!isSoftwareName(chosenName))
-                MediaCodec.createByCodecName(chosenName)
-            } else {
-                val fallback = MediaCodec.createDecoderByType(currentMime)
-                decoderName = fallback.name
-                isHardwareDecoder.set(!isSoftwareName(fallback.name))
-                fallback
+            // Only skip reconfigure if the EXACT SAME valid Surface instance is already bound!
+            if (codec != null &&
+                drainRunning &&
+                this.boundSurface === surface &&
+                this.width == safeW &&
+                this.height == safeH &&
+                this.currentMime == targetMime &&
+                codecConfig == null
+            ) {
+                return
             }
 
-            val format = MediaFormat.createVideoFormat(currentMime, width, height)
-            format.setInteger(MediaFormat.KEY_PRIORITY, 0)
-            format.setInteger(MediaFormat.KEY_OPERATING_RATE, Short.MAX_VALUE.toInt())
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-            }
-            // SoC vendor zero-latency decoder extensions (ignored safely on other chipsets)
-            format.setInteger("vendor.qti-ext-dec-low-latency.enable", 1)
-            format.setInteger("vendor.rtc-ext-dec-low-latency.enable", 1)
-            format.setInteger("vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-req", 1)
-            format.setInteger("vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-rdy", -1)
-            format.setInteger("vendor.low-latency.enable", 1)
+            releaseInternal()
+            this.width = safeW
+            this.height = safeH
+            this.currentMime = targetMime
 
-            format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(width * height, 2 * 1024 * 1024))
-            codecConfigBytes?.let { cfg ->
-                format.setByteBuffer("csd-0", ByteBuffer.wrap(cfg))
-            }
-
-            mc.configure(format, surface, null, 0)
-            mc.start()
-            codec = mc
+            val startedCodec = tryStartCodecWithFallbacks(surface, safeW, safeH, targetMime) ?: return
+            codec = startedCodec
+            boundSurface = surface
             drainRunning = true
 
-            val worker = Thread({ drainOutputLoop(mc) }, "sl-video-drain")
+            val worker = Thread({ drainOutputLoop(startedCodec) }, "sl-video-drain")
             worker.isDaemon = true
             worker.start()
             drainThread = worker
+
+            // Replay cached SPS/PPS + IDR keyframe immediately if network received them before SurfaceView attached!
+            codecConfigBytes?.let { cfg ->
+                queueBufferInternal(startedCodec, cfg, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
+            }
+            lastKeyframeBytes?.let { idr ->
+                val monoPts = syntheticPtsUs.addAndGet(16_666L)
+                lastQueueTimeNs.set(System.nanoTime())
+                queueBufferInternal(startedCodec, idr, monoPts, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+            }
+        }
+    }
+
+    private fun tryStartCodecWithFallbacks(surface: Surface, w: Int, h: Int, mime: String): MediaCodec? {
+        val hwName = selectLowLatencyDecoder(mime)
+        val maxIn = maxOf(w * h, 2 * 1024 * 1024)
+
+        // Tier 1: Hardware decoder with Android 11+ KEY_LOW_LATENCY & chipset-matched low-latency flags
+        if (hwName != null) {
+            try {
+                val mc = MediaCodec.createByCodecName(hwName)
+                val fmt = MediaFormat.createVideoFormat(mime, w, h)
+                fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxIn)
+                fmt.setInteger(MediaFormat.KEY_PRIORITY, 0)
+                fmt.setInteger(MediaFormat.KEY_OPERATING_RATE, 120)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    fmt.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+                }
+                val low = hwName.lowercase()
+                if (low.contains("qti") || low.contains("qcom")) {
+                    fmt.setInteger("vendor.qti-ext-dec-low-latency.enable", 1)
+                } else if (low.contains("hisi")) {
+                    fmt.setInteger("vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-req", 1)
+                    fmt.setInteger("vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-rdy", -1)
+                } else if (low.contains("mtk") || low.contains("exynos") || low.contains("c2.")) {
+                    fmt.setInteger("vendor.rtc-ext-dec-low-latency.enable", 1)
+                    fmt.setInteger("vendor.low-latency.enable", 1)
+                }
+                codecConfigBytes?.let { cfg -> fmt.setByteBuffer("csd-0", ByteBuffer.wrap(cfg)) }
+                mc.configure(fmt, surface, null, 0)
+                mc.start()
+                decoderName = hwName
+                isHardwareDecoder.set(!isSoftwareName(hwName))
+                return mc
+            } catch (_: Exception) {
+            }
+
+            // Tier 2: Clean standard hardware MediaFormat (no vendor keys or operating-rate rejection)
+            try {
+                val mc = MediaCodec.createByCodecName(hwName)
+                val fmt = MediaFormat.createVideoFormat(mime, w, h)
+                fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxIn)
+                codecConfigBytes?.let { cfg -> fmt.setByteBuffer("csd-0", ByteBuffer.wrap(cfg)) }
+                mc.configure(fmt, surface, null, 0)
+                mc.start()
+                decoderName = hwName
+                isHardwareDecoder.set(!isSoftwareName(hwName))
+                return mc
+            } catch (_: Exception) {
+            }
+        }
+
+        // Tier 3: Universal platform/software decoder fallback (e.g. if HW chip caps AVC at 1080p on a 2K request)
+        for (swCandidate in listOfNotNull(selectSoftwareDecoder(mime), "")) {
+            try {
+                val mc = if (swCandidate.isNotEmpty()) {
+                    MediaCodec.createByCodecName(swCandidate)
+                } else {
+                    MediaCodec.createDecoderByType(mime)
+                }
+                val fmt = MediaFormat.createVideoFormat(mime, w, h)
+                fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxIn)
+                codecConfigBytes?.let { cfg -> fmt.setByteBuffer("csd-0", ByteBuffer.wrap(cfg)) }
+                mc.configure(fmt, surface, null, 0)
+                mc.start()
+                decoderName = mc.name
+                isHardwareDecoder.set(!isSoftwareName(mc.name))
+                return mc
+            } catch (_: Exception) {
+            }
+        }
+        return null
+    }
+
+    private fun queueBufferInternal(mc: MediaCodec, bytes: ByteArray, ptsUs: Long, flags: Int): Boolean {
+        return try {
+            val inIdx = mc.dequeueInputBuffer(4_000)
+            if (inIdx >= 0) {
+                val inputBuf = mc.getInputBuffer(inIdx)
+                if (inputBuf != null && inputBuf.capacity() >= bytes.size) {
+                    inputBuf.clear()
+                    inputBuf.put(bytes)
+                    mc.queueInputBuffer(inIdx, 0, bytes.size, ptsUs, flags)
+                    true
+                } else {
+                    mc.queueInputBuffer(inIdx, 0, 0, 0, 0)
+                    false
+                }
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -112,43 +196,23 @@ class LowLatencyVideoDecoder {
         synchronized(inputLock) {
             if (!drainRunning) return
             val mc = codec ?: return
-            try {
-                val inIdx = mc.dequeueInputBuffer(4_000)
-                if (inIdx >= 0) {
-                    val buf = mc.getInputBuffer(inIdx) ?: return
-                    buf.clear()
-                    buf.put(configAnnexB)
-                    mc.queueInputBuffer(inIdx, 0, configAnnexB.size, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
-                }
-            } catch (_: Exception) {
-            }
+            queueBufferInternal(mc, configAnnexB, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun decodeFrame(naluAnnexB: ByteArray, ptsUs: Long, isKeyframe: Boolean) {
+        if (isKeyframe) {
+            lastKeyframeBytes = naluAnnexB
+        }
         if (frozen.get() || !drainRunning) return
         synchronized(inputLock) {
             if (!drainRunning) return
             val mc = codec ?: return
-            try {
-                val inIdx = mc.dequeueInputBuffer(3_000)
-                if (inIdx >= 0) {
-                    val inputBuf = mc.getInputBuffer(inIdx)
-                    if (inputBuf != null && inputBuf.capacity() >= naluAnnexB.size) {
-                        inputBuf.clear()
-                        inputBuf.put(naluAnnexB)
-                        val flags = if (isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-                        val monoPts = syntheticPtsUs.addAndGet(16_666L)
-                        lastQueueTimeNs.set(System.nanoTime())
-                        mc.queueInputBuffer(inIdx, 0, naluAnnexB.size, monoPts, flags)
-                    } else {
-                        mc.queueInputBuffer(inIdx, 0, 0, 0, 0)
-                        framesDropped.incrementAndGet()
-                    }
-                } else {
-                    framesDropped.incrementAndGet()
-                }
-            } catch (_: Exception) {
+            val flags = if (isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+            val monoPts = syntheticPtsUs.addAndGet(16_666L)
+            lastQueueTimeNs.set(System.nanoTime())
+            if (!queueBufferInternal(mc, naluAnnexB, monoPts, flags)) {
                 framesDropped.incrementAndGet()
             }
         }
@@ -194,6 +258,11 @@ class LowLatencyVideoDecoder {
         }
     }
 
+    fun resetStreamCache() {
+        codecConfigBytes = null
+        lastKeyframeBytes = null
+    }
+
     fun release() {
         synchronized(lifecycleLock) {
             releaseInternal()
@@ -202,6 +271,7 @@ class LowLatencyVideoDecoder {
 
     private fun releaseInternal() {
         drainRunning = false
+        boundSurface = null
         drainThread?.let { t ->
             try {
                 t.join(350)
@@ -236,6 +306,16 @@ class LowLatencyVideoDecoder {
             if (!isSw && bestHw == null) bestHw = info.name
         }
         return bestHw
+    }
+
+    private fun selectSoftwareDecoder(mime: String): String? {
+        val list = MediaCodecList(MediaCodecList.ALL_CODECS)
+        for (info in list.codecInfos) {
+            if (info.isEncoder) continue
+            if (!info.supportedTypes.any { it.equals(mime, ignoreCase = true) }) continue
+            if (isSoftwareName(info.name)) return info.name
+        }
+        return null
     }
 
     private fun isSoftwareName(name: String): Boolean {

@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "backend-linux"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "host-platform",
@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "backend-macos"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "host-platform",
@@ -176,7 +176,7 @@ dependencies = [
 
 [[package]]
 name = "backend-windows"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "host-platform",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "host-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -513,7 +513,7 @@ dependencies = [
 
 [[package]]
 name = "host-platform"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "screenlink-protocol",
@@ -908,7 +908,7 @@ dependencies = [
 
 [[package]]
 name = "screenlink-host"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "backend-linux",

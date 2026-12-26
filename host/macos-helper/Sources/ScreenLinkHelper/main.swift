@@ -60,6 +60,8 @@ final class VideoToolboxH264Encoder {
     private let lock = NSLock()
     private let outLock = NSLock()
     private var forceNextKeyframe: Bool = true
+    private var usingLowLatencyRC: Bool = false
+    private var currentBitrateKbps: Int
     private let width: Int32
     private let height: Int32
     private let fps: Int
@@ -68,14 +70,25 @@ final class VideoToolboxH264Encoder {
         self.width = Int32(width)
         self.height = Int32(height)
         self.fps = fps
+        self.currentBitrateKbps = bitrateKbps
 
-        let callback: VTCompressionOutputCallback = { refcon, sourceFrameRefCon, status, _, sampleBuffer in
-            guard status == noErr,
-                  let refcon = refcon,
-                  let sampleBuffer = sampleBuffer,
-                  CMSampleBufferDataIsReady(sampleBuffer) else {
+        let allowLowLat = (width * height <= 2560 * 1600)
+        if !createSession(preferLowLatencyRC: allowLowLat) {
+            if allowLowLat && createSession(preferLowLatencyRC: false) {
                 return
             }
+            return nil
+        }
+    }
+
+    @discardableResult
+    private func createSession(preferLowLatencyRC: Bool) -> Bool {
+        if let old = session {
+            VTCompressionSessionInvalidate(old)
+            session = nil
+        }
+
+        let callback: VTCompressionOutputCallback = { refcon, sourceFrameRefCon, status, _, sampleBuffer in
             let encStartNs: UInt64 = {
                 if let ptr = sourceFrameRefCon {
                     let box = Unmanaged<NSNumber>.fromOpaque(ptr).takeRetainedValue()
@@ -83,15 +96,22 @@ final class VideoToolboxH264Encoder {
                 }
                 return DispatchTime.now().uptimeNanoseconds
             }()
+            guard let refcon = refcon else { return }
             let encoder = Unmanaged<VideoToolboxH264Encoder>.fromOpaque(refcon).takeUnretainedValue()
+            guard status == noErr,
+                  let sampleBuffer = sampleBuffer,
+                  CMSampleBufferDataIsReady(sampleBuffer) else {
+                encoder.handleCallbackError(status: status)
+                return
+            }
             encoder.handleEncodedSample(sampleBuffer: sampleBuffer, startNs: encStartNs)
         }
 
-        // Prefer Apple Silicon / Intel ultra-low-latency hardware rate controller (1-in 1-out, ~1ms encode).
-        // Guarded fallback if resolution > 2560x1600 where some macOS builds reject LowLatencyRateControl.
         var created: VTCompressionSession?
         var status: OSStatus = -1
-        if width * height <= 2560 * 1600 {
+        var activeLowLat = false
+
+        if preferLowLatencyRC {
             let lowLatSpec: [CFString: Any] = [
                 kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: kCFBooleanTrue as Any,
                 kVTVideoEncoderSpecification_EnableLowLatencyRateControl: kCFBooleanTrue as Any
@@ -108,7 +128,11 @@ final class VideoToolboxH264Encoder {
                 refcon: Unmanaged.passUnretained(self).toOpaque(),
                 compressionSessionOut: &created
             )
+            if status == noErr && created != nil {
+                activeLowLat = true
+            }
         }
+
         if status != noErr || created == nil {
             let hwSpec: [CFString: Any] = [
                 kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: kCFBooleanTrue as Any
@@ -125,42 +149,97 @@ final class VideoToolboxH264Encoder {
                 refcon: Unmanaged.passUnretained(self).toOpaque(),
                 compressionSessionOut: &created
             )
-        }
-        guard status == noErr, let s = created else {
-            fputs("screenlink-vd-helper: VTCompressionSessionCreate failed (\(status))\n", stderr)
-            return nil
+            activeLowLat = false
         }
 
-        // Baseline profile (profile_idc = 66) mandates zero frame reordering in ITU-T H.264,
-        // preventing Android hardware MediaCodec decoders from allocating a 4-16 frame DPB reorder buffer!
+        guard status == noErr, let s = created else {
+            fputs("screenlink-vd-helper: VTCompressionSessionCreate failed (\(status))\n", stderr)
+            return false
+        }
+
+        // CRITICAL: Never use kVTProfileLevel_H264_Baseline_AutoLevel! VideoToolbox emits plain Baseline
+        // (profile_idc=66, constraint_set1=0 = FMO/ASO) which Android hardware MediaCodec decoders reject,
+        // AND EnableLowLatencyRateControl only supports High/ConstrainedHigh/Main hardware pipelines.
         VTSessionSetProperty(s, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
         VTSessionSetProperty(s, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
-        VTSessionSetProperty(s, key: kVTCompressionPropertyKey_ProfileLevel, value: kVTProfileLevel_H264_Baseline_AutoLevel)
+
+        var profileStatus: OSStatus = -1
+        if activeLowLat {
+            if #available(macOS 12.0, *) {
+                profileStatus = VTSessionSetProperty(
+                    s,
+                    key: kVTCompressionPropertyKey_ProfileLevel,
+                    value: kVTProfileLevel_H264_ConstrainedHigh_AutoLevel
+                )
+            }
+        }
+        if profileStatus != noErr {
+            let mainSt = VTSessionSetProperty(
+                s,
+                key: kVTCompressionPropertyKey_ProfileLevel,
+                value: kVTProfileLevel_H264_Main_AutoLevel
+            )
+            if mainSt != noErr {
+                VTSessionSetProperty(
+                    s,
+                    key: kVTCompressionPropertyKey_ProfileLevel,
+                    value: kVTProfileLevel_H264_High_AutoLevel
+                )
+            }
+        }
+
         VTSessionSetProperty(s, key: kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, value: kCFBooleanTrue)
 
         var zeroDelay: Int32 = 0
         if let num = CFNumberCreate(kCFAllocatorDefault, .sInt32Type, &zeroDelay) {
             VTSessionSetProperty(s, key: kVTCompressionPropertyKey_MaxFrameDelayCount, value: num)
         }
-        var maxInterval = Int32(max(30, fps * 2))
+        var maxInterval = Int32(max(30, fps))
         if let num = CFNumberCreate(kCFAllocatorDefault, .sInt32Type, &maxInterval) {
             VTSessionSetProperty(s, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: num)
+        }
+        var maxDuration = Double(1.0)
+        if let num = CFNumberCreate(kCFAllocatorDefault, .doubleType, &maxDuration) {
+            VTSessionSetProperty(s, key: kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, value: num)
         }
         var fpsNum = Int32(fps)
         if let num = CFNumberCreate(kCFAllocatorDefault, .sInt32Type, &fpsNum) {
             VTSessionSetProperty(s, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: num)
         }
+
+        self.usingLowLatencyRC = activeLowLat
         self.session = s
-        setBitrate(kbps: bitrateKbps)
+        self.forceNextKeyframe = true
+        applyBitrate(kbps: currentBitrateKbps)
         VTCompressionSessionPrepareToEncodeFrames(s)
+        return true
     }
 
-    func setBitrate(kbps: Int) {
+    private func handleCallbackError(status: OSStatus) {
+        fputs("screenlink-vd-helper: VT encode callback error (\(status)) lowLat=\(usingLowLatencyRC)\n", stderr)
+        lock.lock()
+        let shouldFallback = usingLowLatencyRC
+        if shouldFallback {
+            usingLowLatencyRC = false
+            forceNextKeyframe = true
+        }
+        lock.unlock()
+        if shouldFallback {
+            _ = createSession(preferLowLatencyRC: false)
+        }
+    }
+
+    private func applyBitrate(kbps: Int) {
         guard let s = session else { return }
         var bps = Int32(max(1_000, min(80_000, kbps)) * 1000)
         if let num = CFNumberCreate(kCFAllocatorDefault, .sInt32Type, &bps) {
             VTSessionSetProperty(s, key: kVTCompressionPropertyKey_AverageBitRate, value: num)
         }
+    }
+
+    func setBitrate(kbps: Int) {
+        currentBitrateKbps = kbps
+        applyBitrate(kbps: kbps)
     }
 
     func requestKeyframe() {
@@ -193,6 +272,23 @@ final class VideoToolboxH264Encoder {
         )
         if st != noErr {
             _ = Unmanaged<NSNumber>.fromOpaque(startBox).takeRetainedValue()
+            fputs("screenlink-vd-helper: VTCompressionSessionEncodeFrame failed (\(st)) lowLat=\(usingLowLatencyRC)\n", stderr)
+            if usingLowLatencyRC && createSession(preferLowLatencyRC: false), let fallbackSession = session {
+                let retryBox = Unmanaged.passRetained(NSNumber(value: DispatchTime.now().uptimeNanoseconds)).toOpaque()
+                let idrProps = [kVTEncodeFrameOptionKey_ForceKeyFrame: kCFBooleanTrue as Any] as CFDictionary
+                let st2 = VTCompressionSessionEncodeFrame(
+                    fallbackSession,
+                    imageBuffer: imageBuffer,
+                    presentationTimeStamp: pts,
+                    duration: .invalid,
+                    frameProperties: idrProps,
+                    sourceFrameRefcon: retryBox,
+                    infoFlagsOut: &flagsOut
+                )
+                if st2 != noErr {
+                    _ = Unmanaged<NSNumber>.fromOpaque(retryBox).takeRetainedValue()
+                }
+            }
         }
     }
 
@@ -384,10 +480,10 @@ final class ScreenStreamer: NSObject, SCStreamOutput, SCStreamDelegate {
 
     private func startIdleKeepaliveTimer() {
         let timer = DispatchSource.makeTimerSource(queue: captureQueue)
-        timer.schedule(deadline: .now() + .milliseconds(200), repeating: .milliseconds(200))
+        timer.schedule(deadline: .now() + .milliseconds(100), repeating: .milliseconds(100))
         timer.setEventHandler { [weak self] in
             guard let self = self, let buf = self.lastImageBuffer else { return }
-            if Date().timeIntervalSince(self.lastEncodeTime) >= 0.18 {
+            if Date().timeIntervalSince(self.lastEncodeTime) >= 0.09 {
                 self.lastEncodeTime = Date()
                 self.syntheticPtsCounter &+= 1
                 let pts = CMTime(value: self.syntheticPtsCounter, timescale: CMTimeScale(max(15, self.cfg.fps)))
